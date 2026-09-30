@@ -1,0 +1,133 @@
+
+ 
+ 
+
+ZHD AI智能行为统计鉴别平台V1.0设计说明
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+河南开合软件技术有限公司
+2026年9月
+目录
+<w:tab w:val="right" w:leader="dot" w:pos="8306"/></w:tabs></w:pPr><w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve"> TOC \o &quot;1-3&quot; \h \z \u </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve"> HYPERLINK \l _Toc21070 </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:t>1 系统总体结构</w:r><w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve"> PAGEREF _Toc21070 \h </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:t>2
+<w:tab w:val="right" w:leader="dot" w:pos="8306"/></w:tabs></w:pPr><w:r><w:rPr><w:bCs/><w:lang w:val="zh-CN"/></w:rPr><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:rPr><w:bCs/><w:lang w:val="zh-CN"/></w:rPr><w:instrText xml:space="preserve"> HYPERLINK \l _Toc27437 </w:instrText></w:r><w:r><w:rPr><w:bCs/><w:lang w:val="zh-CN"/></w:rPr><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:t>1.1 总体架构</w:r><w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve"> PAGEREF _Toc27437 \h </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:t>2
+<w:tab w:val="right" w:leader="dot" w:pos="8306"/></w:tabs></w:pPr><w:r><w:rPr><w:bCs/><w:lang w:val="zh-CN"/></w:rPr><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:rPr><w:bCs/><w:lang w:val="zh-CN"/></w:rPr><w:instrText xml:space="preserve"> HYPERLINK \l _Toc5163 </w:instrText></w:r><w:r><w:rPr><w:bCs/><w:lang w:val="zh-CN"/></w:rPr><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:t>1.2 功能模块</w:r><w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve"> PAGEREF _Toc5163 \h </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:t>2
+<w:tab w:val="right" w:leader="dot" w:pos="8306"/></w:tabs></w:pPr><w:r><w:rPr><w:bCs/><w:lang w:val="zh-CN"/></w:rPr><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:rPr><w:bCs/><w:lang w:val="zh-CN"/></w:rPr><w:instrText xml:space="preserve"> HYPERLINK \l _Toc29905 </w:instrText></w:r><w:r><w:rPr><w:bCs/><w:lang w:val="zh-CN"/></w:rPr><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:t>1.3 运行流程</w:r><w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve"> PAGEREF _Toc29905 \h </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:t>3
+<w:tab w:val="right" w:leader="dot" w:pos="8306"/></w:tabs></w:pPr><w:r><w:rPr><w:bCs/><w:lang w:val="zh-CN"/></w:rPr><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:rPr><w:bCs/><w:lang w:val="zh-CN"/></w:rPr><w:instrText xml:space="preserve"> HYPERLINK \l _Toc23728 </w:instrText></w:r><w:r><w:rPr><w:bCs/><w:lang w:val="zh-CN"/></w:rPr><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:t>2 数据管理</w:r><w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve"> PAGEREF _Toc23728 \h </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:t>3
+<w:tab w:val="right" w:leader="dot" w:pos="8306"/></w:tabs></w:pPr><w:r><w:rPr><w:bCs/><w:lang w:val="zh-CN"/></w:rPr><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:rPr><w:bCs/><w:lang w:val="zh-CN"/></w:rPr><w:instrText xml:space="preserve"> HYPERLINK \l _Toc29071 </w:instrText></w:r><w:r><w:rPr><w:bCs/><w:lang w:val="zh-CN"/></w:rPr><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:t>2.1 CSV字段语义</w:r><w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve"> PAGEREF _Toc29071 \h </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:t>3
+<w:tab w:val="right" w:leader="dot" w:pos="8306"/></w:tabs></w:pPr><w:r><w:rPr><w:bCs/><w:lang w:val="zh-CN"/></w:rPr><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:rPr><w:bCs/><w:lang w:val="zh-CN"/></w:rPr><w:instrText xml:space="preserve"> HYPERLINK \l _Toc20400 </w:instrText></w:r><w:r><w:rPr><w:bCs/><w:lang w:val="zh-CN"/></w:rPr><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:t>2.2 行为事件模型</w:r><w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve"> PAGEREF _Toc20400 \h </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:t>3
+<w:tab w:val="right" w:leader="dot" w:pos="8306"/></w:tabs></w:pPr><w:r><w:rPr><w:bCs/><w:lang w:val="zh-CN"/></w:rPr><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:rPr><w:bCs/><w:lang w:val="zh-CN"/></w:rPr><w:instrText xml:space="preserve"> HYPERLINK \l _Toc6271 </w:instrText></w:r><w:r><w:rPr><w:bCs/><w:lang w:val="zh-CN"/></w:rPr><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:t>2.3 关系图模型</w:r><w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve"> PAGEREF _Toc6271 \h </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:t>3
+<w:tab w:val="right" w:leader="dot" w:pos="8306"/></w:tabs></w:pPr><w:r><w:rPr><w:bCs/><w:lang w:val="zh-CN"/></w:rPr><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:rPr><w:bCs/><w:lang w:val="zh-CN"/></w:rPr><w:instrText xml:space="preserve"> HYPERLINK \l _Toc10287 </w:instrText></w:r><w:r><w:rPr><w:bCs/><w:lang w:val="zh-CN"/></w:rPr><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:t>2.4 规则结果模型</w:r><w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve"> PAGEREF _Toc10287 \h </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:t>4
+<w:tab w:val="right" w:leader="dot" w:pos="8306"/></w:tabs></w:pPr><w:r><w:rPr><w:bCs/><w:lang w:val="zh-CN"/></w:rPr><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:rPr><w:bCs/><w:lang w:val="zh-CN"/></w:rPr><w:instrText xml:space="preserve"> HYPERLINK \l _Toc16311 </w:instrText></w:r><w:r><w:rPr><w:bCs/><w:lang w:val="zh-CN"/></w:rPr><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:t>3 界面设计</w:r><w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve"> PAGEREF _Toc16311 \h </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:t>4
+<w:tab w:val="right" w:leader="dot" w:pos="8306"/></w:tabs></w:pPr><w:r><w:rPr><w:bCs/><w:lang w:val="zh-CN"/></w:rPr><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:rPr><w:bCs/><w:lang w:val="zh-CN"/></w:rPr><w:instrText xml:space="preserve"> HYPERLINK \l _Toc22144 </w:instrText></w:r><w:r><w:rPr><w:bCs/><w:lang w:val="zh-CN"/></w:rPr><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:t>3.1 主界面</w:r><w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve"> PAGEREF _Toc22144 \h </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:t>4
+<w:tab w:val="right" w:leader="dot" w:pos="8306"/></w:tabs></w:pPr><w:r><w:rPr><w:bCs/><w:lang w:val="zh-CN"/></w:rPr><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:rPr><w:bCs/><w:lang w:val="zh-CN"/></w:rPr><w:instrText xml:space="preserve"> HYPERLINK \l _Toc9844 </w:instrText></w:r><w:r><w:rPr><w:bCs/><w:lang w:val="zh-CN"/></w:rPr><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:t>3.2 行为分析页面</w:r><w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve"> PAGEREF _Toc9844 \h </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:t>5
+<w:tab w:val="right" w:leader="dot" w:pos="8306"/></w:tabs></w:pPr><w:r><w:rPr><w:bCs/><w:lang w:val="zh-CN"/></w:rPr><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:rPr><w:bCs/><w:lang w:val="zh-CN"/></w:rPr><w:instrText xml:space="preserve"> HYPERLINK \l _Toc13404 </w:instrText></w:r><w:r><w:rPr><w:bCs/><w:lang w:val="zh-CN"/></w:rPr><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:t>3.3 Canvas关系图</w:r><w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve"> PAGEREF _Toc13404 \h </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:t>5
+<w:tab w:val="right" w:leader="dot" w:pos="8306"/></w:tabs></w:pPr><w:r><w:rPr><w:bCs/><w:lang w:val="zh-CN"/></w:rPr><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:rPr><w:bCs/><w:lang w:val="zh-CN"/></w:rPr><w:instrText xml:space="preserve"> HYPERLINK \l _Toc8522 </w:instrText></w:r><w:r><w:rPr><w:bCs/><w:lang w:val="zh-CN"/></w:rPr><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:t>3.4 报告和日志</w:r><w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve"> PAGEREF _Toc8522 \h </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:t>5
+<w:tab w:val="right" w:leader="dot" w:pos="8306"/></w:tabs></w:pPr><w:r><w:rPr><w:bCs/><w:lang w:val="zh-CN"/></w:rPr><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:rPr><w:bCs/><w:lang w:val="zh-CN"/></w:rPr><w:instrText xml:space="preserve"> HYPERLINK \l _Toc9917 </w:instrText></w:r><w:r><w:rPr><w:bCs/><w:lang w:val="zh-CN"/></w:rPr><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:t>4 安全与证据设计</w:r><w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve"> PAGEREF _Toc9917 \h </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:t>5
+<w:tab w:val="right" w:leader="dot" w:pos="8306"/></w:tabs></w:pPr><w:r><w:rPr><w:bCs/><w:lang w:val="zh-CN"/></w:rPr><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:rPr><w:bCs/><w:lang w:val="zh-CN"/></w:rPr><w:instrText xml:space="preserve"> HYPERLINK \l _Toc16671 </w:instrText></w:r><w:r><w:rPr><w:bCs/><w:lang w:val="zh-CN"/></w:rPr><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:t>5 部署与测试</w:r><w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve"> PAGEREF _Toc16671 \h </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:t>6
+
+
+1 系统总体结构
+1.1 总体架构
+系统采用桌面组合架构，由 DCore 外壳、Sirt.Desktop 页面、Sirt.Analysis.Presentation 页面状态层、Sirt.Analysis 分析层、Sirt.Application 脱敏服务和本地存储组件组成。
+
+图1 系统总体架构图
+层次
+主要组件
+职责
+桌面宿主层
+DCoreDesktopHost、插件菜单、许可文件
+窗口、导航、许可和宿主生命周期
+界面层
+Sirt.Desktop、AnalysisPageView、RelationGraphCanvas
+页面布局、Canvas交互、文件选择和结果展示
+表现层
+AnalysisPageViewModel、BehaviorRowItem、GraphNodeRowItem
+把 AnalysisRun 投影为页面可绑定数据
+分析层
+AnalysisService、CsvAnalysisRunService、BehaviorIndex
+CSV读取、行为构建、索引、关系图和规则评估
+脱敏层
+Sirt.Application、DesensitizationService、Vault
+识别、策略、执行、结果和日志
+1.2 功能模块
+文件选择和批次管理模块
+敏感字段识别与策略模块
+本地脱敏执行和 Vault 模块
+CSV 行为分析模块
+关系图 Canvas 模块
+R001~R006 规则模块
+分析报告、审计日志、操作日志和任务模块
+词库管理和密钥设置模块
+1.3 运行流程
+启动软件 → 选择 CSV → 解析表头 → 构建 StructuredRow → 构建 BehaviorEvent → 生成 BehaviorIndex 和 BehaviorGraph → 执行规则 → 更新概览/明细/Canvas/报告 → 提供证据回溯。
+
+图2 CSV行为分析与脱敏协同流程图
+2 数据管理
+2.1 CSV字段语义
+角色
+标准表头示例
+用途
+SubjectAccount
+本方账号 / subject_account
+主体实体归并键
+ObjectAccount
+对方账号 / object_account
+客体实体归并键
+BehaviorType
+行为类型 / behavior_type
+行为分类
+Direction
+存取 / transaction_direction
+资金方向
+Amount
+交易金额 / transaction_amount
+金额统计
+EventTime
+交易日期时间 / event_time
+时间窗口和序列
+Location
+地点 / location
+共同出现地点
+RelationLayer
+关系层 / relation_layer
+多层关联
+2.2 行为事件模型
+BehaviorEvent 保存稳定 BehaviorId、Type、SubjectAccount、ObjectAccount、Direction、Amount、EventTime、Location、RelationLayer、Assertion、EvidenceStatus 和 BehaviorEvidence。解析失败不丢弃原始行，原文通过 RawAmount、RawDirection 和 RawTimeText 保留。
+2.3 关系图模型
+BehaviorGraph由 BehaviorGraphNode 和 BehaviorGraphEdge组成。节点保存实体标识、Degree和WeightedDegree；边保存主体、对象、关系层、发生次数、行为编号和金额汇总。Canvas只改变布局和选择，不重新执行分析。
+
+图3 行为分析核心类与数据关系图
+2.4 规则结果模型
+AnalysisRuleResult保存规则编号、版本、运行状态、命中Finding、考虑行为数和跳过行为数。IdentificationFinding保存实体、行为证据、时间窗、金额、分数、统计摘要和人工复核提示。
+3 界面设计
+3.1 主界面
+主界面由顶部软件标题、主导航、左侧菜单、内容区和标签页组成。软件名称统一为 AI智能行为统计鉴别平台V1.0。
+
+图4 软件功能用例图
+3.2 行为分析页面
+行为分析页面包括分析来源、概览、行为明细、关系图、鉴别规则和分析报告五个标签页。五个标签页共享同一次 AnalysisRun。
+3.3 Canvas关系图
+RelationGraphCanvas使用节点 Border、连线 Line 和 Canvas布局。节点支持左键拖动；画布支持中键平移和滚轮缩放；适配按钮计算节点边界并居中；重置按钮恢复网格布局。
+3.4 报告和日志
+报告展示运行编号、数据范围、行为统计、关系图摘要和规则结果；日志与任务页面提供检索、筛选和批次状态查看。
+4 安全与证据设计
+源文件保持只读，输出文件独立生成；
+敏感值通过脱敏策略处理，Vault保存任务保护信息；
+分析证据使用 SourceId、RowIndex 和 UnitIds 定位，不把整行明文复制到规则结果；
+规则结果明确作为分析线索，提供行为证据和人工复核路径；
+操作日志、审计日志和任务清单用于追踪处理过程。
+5 部署与测试
+软件以 win-x64 framework-dependent Release 方式发布，使用离线授权文件 run.kh。当前已完成 Sirt.Analysis 51/51、Sirt.Analysis.Presentation 6/6 和 Sirt.Desktop.Tests 94/94 测试。

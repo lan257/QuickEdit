@@ -1,0 +1,8 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(ls \"C:\\\\Users\\\\29812\\\\.qoder-cn\\\\entry\" 2>/dev/null; echo \"---\"; cat \"C:\\\\Users\\\\29812\\\\.qoder-cn\\\\settings.json\" 2>/dev/null; echo \"---\"; ls \"C:\\\\Users\\\\29812\" | grep -i qoder)",
+      "Read(//c/Users/29812/.qoder-cn/**)"
+    ]
+  }
+}
