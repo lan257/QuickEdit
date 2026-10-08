@@ -2,7 +2,7 @@ mod commands;
 mod error;
 mod models;
 mod services;
-mod windows;
+pub mod windows;
 
 use models::terminal::TerminalState;
 
@@ -34,6 +34,7 @@ pub fn run() {
             commands::terminal::terminal_kill,
             commands::files::reveal_in_explorer,
             windows::shell_integration::set_shell_integration,
+            windows::file_icons::repair_file_icons,
             commands::config::load_config,
             commands::config::save_config,
             commands::workspace::load_workspace,

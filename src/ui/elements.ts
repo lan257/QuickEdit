@@ -124,6 +124,7 @@ export const annotationEnabledInput = $("#annotationEnabledInput") as HTMLInputE
 export const restoreSessionInput = $("#restoreSessionInput") as HTMLInputElement;
 export const shellContextMenuInput = $("#shellContextMenuInput") as HTMLInputElement;
 export const shellOpenWithInput = $("#shellOpenWithInput") as HTMLInputElement;
+export const repairFileIconsButton = $("#repairFileIconsButton") as HTMLButtonElement;
 export const themeSelect = $("#themeSelect") as HTMLSelectElement;
 export const themeLightButton = $("#themeLightButton") as HTMLButtonElement;
 export const themeDarkButton = $("#themeDarkButton") as HTMLButtonElement;

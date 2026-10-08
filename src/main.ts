@@ -77,7 +77,7 @@ import {
   nameHintElement, nameInputElement, nameLabelElement, nameOkButton, nameOverlayElement, nameTitleElement,
   noteCountElement, noteFileLabelElement, noteFilterAllButton, noteFilterOpenButton, notePanelCountElement,
   noteTagFilterClearButton, notesButton, notesListElement, notesPanelElement,
-  recoverNotesButton, replaceAllButton, replaceButton, replaceInputElement, restoreSessionInput, runnersInput,
+  recoverNotesButton, repairFileIconsButton, replaceAllButton, replaceButton, replaceInputElement, restoreSessionInput, runnersInput,
   runtimeHintElement, settingsCancelButton, settingsCloseButton, settingsOverlayElement, settingsResetDefaultsButton,
   settingsSaveButton, shellContextMenuInput, shellOpenWithInput, sidebarResizerElement, statusCursorElement, statusInfoElement,
   statusModeElement, statusPathElement, textEditorHostElement, textExtensionsInput,
@@ -1786,6 +1786,34 @@ function restoreSettingsDefaults(): void {
   requestTheme(fallbackConfig.appearance.theme);
 }
 
+interface FileIconRepairReport {
+  iconDirectory: string;
+  iconsWritten: string[];
+  typesRegistered: string[];
+  appLevelOverridesRemoved: string[];
+}
+
+// Windows 会把「用 QuickEdit 打开」记成应用级关联，导致被接管的格式共用同一个图标；
+// 这里让每种格式回到自带的类型身份与图标。
+async function repairFileIcons(): Promise<void> {
+  if (!hasTauriRuntime()) {
+    showToast("浏览器预览不能修改文件关联，请使用 QuickEdit 桌面运行。", true);
+    return;
+  }
+  repairFileIconsButton.disabled = true;
+  try {
+    const report = await invoke<FileIconRepairReport>("repair_file_icons");
+    const removed = report.appLevelOverridesRemoved.length;
+    showToast(removed > 0
+      ? `已修复 ${report.typesRegistered.length} 种文件图标，清除 ${removed} 处同图标覆盖`
+      : `已确认 ${report.typesRegistered.length} 种文件图标`);
+  } catch (error) {
+    showToast(failureMessage(error), true);
+  } finally {
+    repairFileIconsButton.disabled = false;
+  }
+}
+
 // 取消时回到已保存的外观；保存路径上 config 已先更新，这里只是同一值重复应用。
 function closeSettings(): void {
   previewAppearance = null;
@@ -2365,6 +2393,7 @@ function bindEvents(): void {
   settingsCancelButton.addEventListener("click", closeSettings);
   settingsSaveButton.addEventListener("click", () => void saveSettings());
   settingsResetDefaultsButton.addEventListener("click", restoreSettingsDefaults);
+  repairFileIconsButton.addEventListener("click", () => void repairFileIcons());
   themeLightButton.addEventListener("click", () => requestTheme("light"));
   themeDarkButton.addEventListener("click", () => requestTheme("dark"));
   themeSystemButton.addEventListener("click", () => requestTheme("system"));
