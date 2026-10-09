@@ -1,0 +1,21 @@
+{
+  "version": 2,
+  "target": {
+    "name": "QuickEdit_Config_Help.md",
+    "size": 3153,
+    "modifiedTime": 1791428739942
+  },
+  "updatedAt": "2026-10-08T03:08:42.253Z",
+  "annotations": [
+    {
+      "id": "9cb4f751-f1a1-4c1e-8c91-b124b9ddcd5f",
+      "scope": "general",
+      "status": "open",
+      "tags": [],
+      "source": "agent",
+      "text": "[Agent: openai-codex/gpt-6-luna, 2026-10-08] 本轮帮助内容同步：删除页面背景与正文卡片设置说明，补充文件类型徽标的主题适配色和当前浅色/深色/跟随系统主题说明。",
+      "createdAt": "2026-10-08T03:08:42.253Z",
+      "updatedAt": "2026-10-08T03:08:42.253Z"
+    }
+  ]
+}

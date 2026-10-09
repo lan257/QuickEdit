@@ -145,18 +145,12 @@ impl Default for WorkspaceConfig {
 #[serde(rename_all = "camelCase", default)]
 pub struct AppearanceConfig {
     pub theme: String,
-    pub background: String,
-    pub background_opacity: u8,
-    pub content_card: bool,
 }
 
 impl Default for AppearanceConfig {
     fn default() -> Self {
         Self {
             theme: "light".to_string(),
-            background: "none".to_string(),
-            background_opacity: 26,
-            content_card: true,
         }
     }
 }
@@ -280,12 +274,16 @@ mod tests {
     }
 
     #[test]
-    fn old_config_without_appearance_fields_falls_back_to_defaults() {
-        let parsed: AppConfig =
-            serde_json::from_str(r#"{"version":1,"appearance":{"theme":"dark"}}"#).expect("旧配置应能解析");
+    fn removed_background_fields_are_ignored_and_not_written_back() {
+        let parsed: AppConfig = serde_json::from_str(
+            r#"{"version":1,"appearance":{"theme":"dark","background":"mist","backgroundOpacity":82,"contentCard":false}}"#,
+        )
+        .expect("旧配置中的背景字段应能被忽略");
         assert_eq!(parsed.appearance.theme, "dark");
-        assert_eq!(parsed.appearance.background, "none");
-        assert_eq!(parsed.appearance.background_opacity, 26);
-        assert!(parsed.appearance.content_card);
+
+        let saved = serde_json::to_value(parsed).expect("新配置应能序列化");
+        let appearance = saved["appearance"].as_object().expect("appearance 应为对象");
+        assert_eq!(appearance.len(), 1);
+        assert_eq!(appearance["theme"], "dark");
     }
 }

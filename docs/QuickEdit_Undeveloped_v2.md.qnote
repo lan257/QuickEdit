@@ -2,10 +2,10 @@
   "version": 2,
   "target": {
     "name": "QuickEdit_Undeveloped_v2.md",
-    "size": 24673,
-    "modifiedTime": 1790254574886
+    "size": 24137,
+    "modifiedTime": 1791428903661
   },
-  "updatedAt": "2026-09-24T13:10:00.000Z",
+  "updatedAt": "2026-10-08T03:08:42.253Z",
   "annotations": [
     {
       "id": "d2cbb043-c571-49cf-a3be-94e706a35abd",
@@ -14,8 +14,8 @@
       "tags": [],
       "source": "agent",
       "text": "[Agent: qoder, 2026-09-22] 本次改动清单：抬头版本 v1.0→v1.1、日期与状态更新；「依据」补两份已归档进仓库的设计文档（v2 探索版实施设计、Annotation V2.1 内容优先设计）；§10 第 5 条由「完整暗色主题暂缓」改写为「主题边界待确认」；§11 状态总表按 v2.1 实际实现结果重写（新增工程化分层、信息页、CSV、Runner 等条目，标注已完成/部分完成/待开发）；新增 §12 v2.1 复验待办 6 条与 §13 探索方向（批注呈现方案 A–E、视觉美化）。",
-      "createdAt": "2026-09-22T08:35:00.000Z",
-      "updatedAt": "2026-09-24T09:20:00.000Z"
+      "createdAt": "2026-09-22T08:35:00Z",
+      "updatedAt": "2026-09-24T09:20:00Z"
     },
     {
       "id": "e857931a-04a4-4b1c-b4ff-5db95987eed4",
@@ -24,8 +24,8 @@
       "tags": [],
       "source": "agent",
       "text": "[Agent: qoder, 2026-09-22] 取舍说明：§6 的分条摘要保持只描述「该做什么」，不逐条追加实现状态，避免同一事实在 §6 与 §11 两处维护；状态只写在 §11。§12 按「现在的表现 / 期望」两列书写，是为了能直接当缺陷单使用，不需要再二次解读。",
-      "createdAt": "2026-09-22T08:35:00.000Z",
-      "updatedAt": "2026-09-24T09:20:00.000Z"
+      "createdAt": "2026-09-22T08:35:00Z",
+      "updatedAt": "2026-09-24T09:20:00Z"
     },
     {
       "id": "f906ec51-eb79-467b-cf3e-78bc06905437",
@@ -36,8 +36,8 @@
       ],
       "source": "agent",
       "text": "[Agent: qoder, 2026-09-22] 需要你确认的两点：1）§11 里把 PPTX 与 .doc/.ppt 标为「部分完成/降级完成」是否符合你对这两个格式的验收口径；2）§13.1 的批注方案 A–E 只是候选清单，选定前是否要我先各出一份可比较的样例。",
-      "createdAt": "2026-09-22T08:35:00.000Z",
-      "updatedAt": "2026-09-22T08:35:00.000Z"
+      "createdAt": "2026-09-22T08:35:00Z",
+      "updatedAt": "2026-09-22T08:35:00Z"
     },
     {
       "id": "a1b7c2e4-6d0f-4a11-9b7e-2c5f83a41d07",
@@ -46,8 +46,8 @@
       "tags": [],
       "source": "agent",
       "text": "[Agent: qoder, 2026-09-24] 本次改动清单：抬头版本 v1.1→v1.2、日期与状态同步；§11 图片 Viewer 行按新交互改写，新增「重新加载与文档切换」「复验待办 9 条」两行；§12 由缺陷单改写为 9 条实现结果表（含类型与状态列），新增 §12.1 下一轮复验关注点，并单列「编辑保存保留原有换行风格」这条附带修复。上一条批注中「§12 按现在的表现/期望两列书写」的口径已随本轮改写作废。",
-      "createdAt": "2026-09-24T09:20:00.000Z",
-      "updatedAt": "2026-09-24T09:20:00.000Z"
+      "createdAt": "2026-09-24T09:20:00Z",
+      "updatedAt": "2026-09-24T09:20:00Z"
     },
     {
       "id": "b7f4d1c9-8a62-4f3e-9d21-5c7e0b9a6f13",
@@ -58,8 +58,8 @@
       ],
       "source": "agent",
       "text": "[Agent: qoder, 2026-09-24] §12 第 1、8 两条的根因记录：1）设置项回填失败是字段名大小写不一致——前端 AppConfig 用 maxTextFileSizeMB，Rust serde camelCase 实际读写的是 maxTextFileSizeMb，读取恒为 undefined、保存被静默丢弃，同一字段还让大文件阈值算成 NaN（比较永远为假，1MB 上限判定此前完全没生效）；已把前端字段统一改成 maxTextFileSizeMb，Rust 侧未动。用户已存的 config.json 里该值被历史保存覆盖为 1，需要重设一次。2）Ctrl+F 结果错位是 TextEditor.loadText 直接把带 CRLF 的原始文本当缓存，而编辑器内部按 LF 存正文，两套坐标空间相差每行 1 个字符，行号越大偏移越多；同一处缓存还让保存把 CRLF 文件整体改成 LF。现在缓存取自编辑器文档，写盘时按载入时识别的换行风格还原。",
-      "createdAt": "2026-09-24T09:20:00.000Z",
-      "updatedAt": "2026-09-24T09:20:00.000Z"
+      "createdAt": "2026-09-24T09:20:00Z",
+      "updatedAt": "2026-09-24T09:20:00Z"
     },
     {
       "id": "c4e8a0f2-1b93-4d7c-8f05-6a2d9e4b7c18",
@@ -70,8 +70,8 @@
       ],
       "source": "agent",
       "text": "[Agent: qoder, 2026-09-24] 本轮三处取舍：1）运行按钮移到编辑区工具栏后，不可编辑文件（典型是 .exe）会失去唯一运行入口，因此在对象信息页补了「在终端运行」，两处共用同一套运行计划；2）图片缩放从 transform: scale 改为 translate+scale 合成——旧方案不改变布局盒，放大后被裁掉的左上区域无论如何都滚不到；新方案舞台 overflow:hidden、平移量按图像与舞台尺寸差夹取，代价是低倍率下指针锚点会被夹取吃掉一部分；3）设置里运行器 JSON 无效时仍然整次保存失败并明确提示，不做「跳过运行器、保存其余项」，避免静默丢弃用户编辑。",
-      "createdAt": "2026-09-24T09:20:00.000Z",
-      "updatedAt": "2026-09-24T09:20:00.000Z"
+      "createdAt": "2026-09-24T09:20:00Z",
+      "updatedAt": "2026-09-24T09:20:00Z"
     },
     {
       "id": "a2d5e9c1-4f78-4b23-8e06-7c19d5a34b62",
@@ -80,8 +80,8 @@
       "tags": [],
       "source": "agent",
       "text": "[Agent: qoder, 2026-09-24] 本次改动清单：抬头日期与状态同步；§11 新增「页面背景与正文卡片」行；§12 由 9 条扩到 12 条（新增设置弹窗底部条配色、页面背景、正文卡片）；§13.2 删去已落地项，只留间距 token 化、强调色自定义、磨砂强度三项，并补一条「自选背景模糊强度是否独立可调」的待定问题。",
-      "createdAt": "2026-09-24T11:40:00.000Z",
-      "updatedAt": "2026-09-24T11:40:00.000Z"
+      "createdAt": "2026-09-24T11:40:00Z",
+      "updatedAt": "2026-09-24T11:40:00Z"
     },
     {
       "id": "b3e6f0d2-5a89-4c34-9f17-8d20e6b45c73",
@@ -90,8 +90,8 @@
       "tags": [],
       "source": "agent",
       "text": "[Agent: qoder, 2026-09-24] 视觉轮根因与坑：1）设置弹窗底部按钮条写死 rgba(248,250,252,.96)，没有暗色覆盖，所以深色下整条变白——已改为 --settings-footer 变量并在暗色块覆盖。2）.app 的壁纸用 background-image 承载，而暗色块里原有 `:root[data-theme=\"dark\"] .app, .main, .notes-panel { background: var(--panel) }` 用的是 background 简写，会把 background-image 一起清掉，导致暗色下壁纸完全不显示；现已拆成 background-color，并让 .main 透明、.notes-panel 交给 color-mix。3）卡片/侧栏半透明用 color-mix(in srgb, … calc(var(--surface-alpha) * 100%), transparent) 实现，Chromium 计算值会序列化成 color(srgb r g b / a)，写断言时不要按 rgba 前缀匹配。",
-      "createdAt": "2026-09-24T11:40:00.000Z",
-      "updatedAt": "2026-09-24T11:40:00.000Z"
+      "createdAt": "2026-09-24T11:40:00Z",
+      "updatedAt": "2026-09-24T11:40:00Z"
     },
     {
       "id": "c4f701e3-6b90-4d45-8a28-9e31f7c56d84",
@@ -100,8 +100,8 @@
       "tags": [],
       "source": "agent",
       "text": "[Agent: qoder, 2026-09-24] 磨砂与透明度范围已按用户复验纠正：最初把半透明和 backdrop-filter 也用在了正文卡片上，实测自选壁纸会把卡片染成一片米黄、卡片与背景失去区分；现已改回实心纸面（--paper 不透明），磨砂只保留在侧栏与批注面板。「背景可见度」因此只作用于侧栏、批注面板和窗口边缘，正文可读性不随滑杆变化。",
-      "createdAt": "2026-09-24T11:40:00.000Z",
-      "updatedAt": "2026-09-24T13:10:00.000Z"
+      "createdAt": "2026-09-24T11:40:00Z",
+      "updatedAt": "2026-09-24T13:10:00Z"
     },
     {
       "id": "d8a1b4e6-2c95-4f7a-8b39-1e6d0c8f4a55",
@@ -112,8 +112,18 @@
       ],
       "source": "agent",
       "text": "[Agent: qoder, 2026-09-24] 设置弹窗滚不到底（用户读作「保存被删了」）的根因：.settings-modal 有 max-height、.modal 是 overflow:hidden，而 .settings-body 自己又写了 max-height: calc(100vh - 140px)；两套高度约束不联动，标题栏 min-height 108px 加上正文的 max-height 超出弹窗高度，正文的滚动视口被弹窗裁掉，吸底的「保存设置」落在裁切区之外，滚到底也看不见。已改为弹窗 flex 列、正文 flex:1 + min-height:0 自行滚动，并把弹窗 max-height 与遮罩 padding 对齐成 calc(100vh - 40px)。教训：往既有弹窗加内容必须同时验证最小窗口下原有控件仍然可达。",
-      "createdAt": "2026-09-24T13:10:00.000Z",
-      "updatedAt": "2026-09-24T13:10:00.000Z"
+      "createdAt": "2026-09-24T13:10:00Z",
+      "updatedAt": "2026-09-24T13:10:00Z"
+    },
+    {
+      "id": "3a22ed6b-0ce2-478d-836e-8bffdf3e8cac",
+      "scope": "general",
+      "status": "open",
+      "tags": [],
+      "source": "agent",
+      "text": "[Agent: openai-codex/gpt-6-luna, 2026-10-08] 本轮文档同步：状态表将页面背景与正文卡片标为当前版本已移除，删除背景模糊强度探索项，保留正文卡片默认样式说明。",
+      "createdAt": "2026-10-08T03:08:42.253Z",
+      "updatedAt": "2026-10-08T03:08:42.253Z"
     }
   ]
 }
