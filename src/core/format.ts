@@ -23,6 +23,7 @@ export function basename(path: string): string {
 export function directoryOf(path: string): string {
   const normalized = path.replace(/[\\/]+$/, "");
   const index = Math.max(normalized.lastIndexOf("/"), normalized.lastIndexOf("\\"));
+  if (index === 0 || (index === 2 && normalized[1] === ":")) return normalized.slice(0, index + 1);
   return index > 0 ? normalized.slice(0, index) : "";
 }
 
@@ -38,7 +39,7 @@ export function formatBytes(size: number): string {
 
 export function formatMeta(node: TreeNode): string {
   if (node.kind !== "file") return node.path;
-  return `${node.extension || "无扩展名"} · ${formatBytes(node.size)} · ${node.path}`;
+  return `${node.extension || "无扩展名"} · ${formatBytes(node.size)}`;
 }
 
 export function formatModifiedTime(value: number): string {

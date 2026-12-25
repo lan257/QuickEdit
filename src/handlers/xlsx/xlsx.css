@@ -1,0 +1,11 @@
+.xlsx-controls { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 10px; padding: 6px 14px; border-bottom: 1px solid var(--line); }
+.xlsx-pages { display: flex; flex-wrap: wrap; gap: 6px 12px; }
+.xlsx-pages .sheet-pager { margin: 0; gap: 4px; white-space: nowrap; font-size: 10px; color: var(--muted); }
+.xlsx-pages input { width: 52px; height: 26px; border: 1px solid var(--line); border-radius: 6px; color: var(--text); background: var(--surface); padding: 0 4px; font-size: 11px; }
+#excelPane .sheet-tab { flex: none; white-space: nowrap; }
+#excelPane .sheet-tabs { flex: 1 1 auto; scrollbar-width: thin; }
+#excelPane .format-meta { max-width: 60%; }
+.excel-table-wrap thead th { position: sticky; top: -14px; z-index: 2; }
+.excel-table-wrap tr > th:first-child { position: sticky; left: -14px; z-index: 1; }
+.excel-table-wrap thead tr > th:first-child { z-index: 3; }
+.excel-table-wrap td { max-width: 480px; overflow-wrap: anywhere; }

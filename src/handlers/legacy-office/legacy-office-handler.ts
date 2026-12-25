@@ -6,9 +6,10 @@ import { openOfficePane, systemOpenFile } from "../office/office-view";
 import { extractEmbeddedText } from "../office/legacy-text";
 
 export function createLegacyOfficeHandler(): DocumentHandler {
+  let disposed = false;
   const capabilities: DocumentCapabilities = {
     editable: false,
-    searchable: false,
+    searchable: true,
     replaceable: false,
     annotatable: false,
   };
@@ -19,6 +20,7 @@ export function createLegacyOfficeHandler(): DocumentHandler {
     async open(context): Promise<void> {
       const node = context.node;
       const bytes = await readFileBytes(node.path);
+      if (disposed) return;
       const text = extractEmbeddedText(bytes);
       if (!text) throw new Error("未能从该文档中抽取到可读文本");
       const body = openOfficePane(
@@ -36,6 +38,7 @@ export function createLegacyOfficeHandler(): DocumentHandler {
       statusInfoElement.textContent = `${text.length.toLocaleString("zh-CN")} 字符 · 只读`;
     },
     dispose(): void {
+      disposed = true;
       officeBodyElement.replaceChildren();
     },
   };

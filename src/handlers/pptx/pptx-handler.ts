@@ -42,9 +42,10 @@ export async function readPptxSlides(bytes: Uint8Array): Promise<Array<{ order: 
 }
 
 export function createPptxHandler(): DocumentHandler {
+  let disposed = false;
   const capabilities: DocumentCapabilities = {
     editable: false,
-    searchable: false,
+    searchable: true,
     replaceable: false,
     annotatable: false,
   };
@@ -55,7 +56,9 @@ export function createPptxHandler(): DocumentHandler {
     async open(context: HandlerContext): Promise<void> {
       const node = context.node;
       const bytes = await readFileBytes(node.path);
+      if (disposed) return;
       const slides = await readPptxSlides(bytes);
+      if (disposed) return;
       const body = openOfficePane(
         `${node.name} · ${slides.length} 页 · ${formatBytes(bytes.length)}`,
         "文字抽取视图：按页给出每页文本，不还原版式、配色与图片。需要完整效果请用 PowerPoint / WPS 打开。",
@@ -103,6 +106,7 @@ export function createPptxHandler(): DocumentHandler {
       statusInfoElement.textContent = `${slides.length} 页 · 只读`;
     },
     dispose(): void {
+      disposed = true;
       officeBodyElement.onscroll = null;
       officeBodyElement.replaceChildren();
     },

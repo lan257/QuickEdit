@@ -1,11 +1,20 @@
+import "./editor/find.css";
+import { PreviewFind } from "./editor/find-preview";
+import { pdfFindSources, type PdfFind } from "./editor/find-pdf";
+import { nextMatchIndex } from "./editor/find-matches";
+import { docxContentElement, docxPaneElement, markdownPreviewPaneElement, officeBodyElement, officePaneElement, pdfPaneElement, textPaneElement } from "./ui/elements";
 import "@xterm/xterm/css/xterm.css";
 import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { listen } from "@tauri-apps/api/event";
 import { writeText } from "@tauri-apps/plugin-clipboard-manager";
 import { open } from "@tauri-apps/plugin-dialog";
-import MarkdownIt from "markdown-it";
-import configHelpMarkdown from "./QuickEdit_Config_Help.md?raw";
+import { markdownRenderer, hydrateMarkdown, disposeMarkdown } from "./features/markdown/preview";
+import { DocumentTabs } from "./ui/document-tabs";
+import { resetSettingsView, focusSettingsField } from "./ui/settings";
+import { SidebarCollections, type Shortcut } from "./ui/pins";
+import { bindTreeSort, sortTreeNodes } from "./ui/tree-sort";
+import { openHelp, closeHelp } from "./ui/help";
 import { TextEditor } from "./editor/text-editor";
 import { setFindHighlights } from "./editor/find-highlight";
 import { collectTextMatches, MAX_FIND_MATCHES } from "./editor/find-matches";
@@ -21,6 +30,8 @@ import {
   recoverAnnotations as recoverAnnotationDocument,
   removeAnnotation,
   resolvedAnnotations,
+  resolveAllAnnotations,
+  restoreAnnotationSnapshot,
   resolutionSummary,
   resetAnnotations,
   setActiveSourcePath,
@@ -29,9 +40,10 @@ import {
   updateAnnotationText,
   type CreateAnnotationInput,
 } from "./annotations/annotation-service";
-import { buildAnchor, resolveTextAnchor } from "./annotations/text-anchor";
+import { focusCellText, selectedCellText } from "./annotations/renderers/cell-range";
+import { buildAnchor } from "./annotations/text-anchor";
 import { annotationExtensions, currentMarkerRanges, dispatchActiveMarker, dispatchMarkers } from "./annotations/renderers/text-renderer";
-import { highlightPreviewAnnotations, mapRenderedQuoteToSource } from "./annotations/renderers/preview-highlight";
+import { highlightPreviewAnnotations, mapPreviewSelection } from "./annotations/renderers/preview-highlight";
 import { AnnotationComposer, type ComposerContext } from "./annotations/ui/annotation-composer";
 import { renderAnnotationPanel } from "./annotations/ui/annotation-panel";
 import type { AnnotationEntry, ResolvedAnnotation, TextRange } from "./annotations/types";
@@ -50,7 +62,6 @@ import {
   type TextSession,
   type ThemeMode,
   type TreeNode,
-  type TreeSortMode,
   type WorkspaceState,
 } from "./core/types";
 import {
@@ -58,7 +69,6 @@ import {
   commandFailure,
   countFiles,
   directoryOf,
-  escapeHtml,
   failureMessage,
   formatBytes,
   formatCreatedTime,
@@ -70,7 +80,7 @@ import {
 } from "./core/format";
 import {
   addGeneralNoteButton, annotationBubbleElement, docMetaElement, docNameElement, docRunButton,
-  editorEncodingElement, editorFileLabelElement,
+  editorEncodingElement, loadMoreTextButton,
   fileCountElement, findBarElement, findCaseInput, findCloseButton, findInputElement, findNextButton, findPrevButton,
   findStatusElement, logoButton, markdownBarLabelElement, markdownEditButton, markdownPreviewButton,
   markdownPreviewElement, htmlPreviewFrameElement, maxTextSizeInput, modePillElement, nameCancelButton, nameCloseButton,
@@ -82,29 +92,21 @@ import {
   settingsSaveButton, shellContextMenuInput, shellOpenWithInput, sidebarResizerElement, statusCursorElement, statusInfoElement,
   statusModeElement, statusPathElement, textEditorHostElement, textExtensionsInput,
   themeDarkButton, themeLightButton, themeSelect, themeSystemButton, toastCloseButton,
-  treeElement, treeSearchInput, treeSortSelect,
+  treeElement, treeSearchInput, statusFileElement,
   winCloseButton, winControlsElement, winMaximizeButton, winMinimizeButton, workareaElement, contentElement,
-  helpContentElement, helpOverlayElement, confirmCloseInput, annotationEnabledInput, closeNotesButton, helpCloseButton,
+  helpOverlayElement, confirmCloseInput, annotationEnabledInput, closeNotesButton,
 } from "./ui/elements";
 import { hideToast, showToast } from "./ui/toast";
 import { hideMenu, showMenu } from "./ui/context-menu";
 import { renderInfoView, type InfoViewAction, type InfoViewKind, type InfoViewMetadataItem } from "./ui/info-view";
 import { setMarkdownBarEnabled, showView } from "./ui/views";
-import { activeDocumentHandler, disposeActiveHandler, hasHandler, openWithHandler, saveActiveHandler, type HandlerBridge } from "./core/handler-registry";
+import { activeDocumentHandler, findHandlerManifest, discardHandlerDraft, disposeActiveHandler, hasHandler, openWithHandler, saveActiveHandler, type HandlerBridge } from "./core/handler-registry";
 import { registerFormatHandlers } from "./handlers/index";
 import { buildRunPlan, isRunnable } from "./features/runners/runner-service";
 import { decideOpenMode, TEXT_CHUNK_BYTES } from "./core/open-decision";
 import { renderHtmlPreviewDocument } from "./features/html-preview/html-preview";
 import { createTerminalFeature } from "./features/terminal/terminal-feature";
 import { createReviewPanel } from "./features/review/review-panel";
-
-const markdownRenderer = new MarkdownIt({ html: false, linkify: false, typographer: false });
-markdownRenderer.renderer.rules.image = (tokens, index) => {
-  const alt = tokens[index].content.trim();
-  return `<span class="md-image-placeholder">${alt ? `[图片：${escapeHtml(alt)}]` : "[图片]"}</span>`;
-};
-markdownRenderer.renderer.rules.link_open = () => "";
-markdownRenderer.renderer.rules.link_close = () => "";
 
 const systemDarkQuery = window.matchMedia("(prefers-color-scheme: dark)");
 const themeColorMeta = document.querySelector('meta[name="theme-color"]');
@@ -154,11 +156,139 @@ let notesTagFilter: string | null = null;
 let textEditor: TextEditor | null = null;
 let composer: AnnotationComposer | null = null;
 let treeFilter = "";
-let treeSortMode: TreeSortMode = "files-first";
 let nameCallback: ((name: string) => void) | null = null;
 
 const docsSection = createContainer("docs", "文档", "");
 roots = [docsSection];
+const tabs = new DocumentTabs(node => void openNode(node), closeTab, showTabMenu);
+let openRevision = 0;
+let saving = false;
+
+function leaveDocument(): void {
+  openRevision++;
+  closeFindBar();
+  closeComposer();
+  hideAnnotationBubble();
+  disposeMarkdown();
+  const tab = activeNode?.kind === "file" ? tabs.find(activeNode.path) : undefined;
+  if (tab && activeSession && textEditor && !largeText) {
+    tab.editor = textEditor.snapshot();
+    tab.session = activeSession;
+    tab.mode = markdownViewMode;
+    tab.previewScroll = markdownPreviewElement.parentElement?.scrollTop;
+  }
+  void disposeActiveHandler(tab?.node);
+  activeSession = null;
+  resetLargeText();
+}
+
+function clearDocument(): void {
+  leaveDocument();
+  activeNode = null;
+  resetAnnotations();
+  activeAnnotationId = null;
+  notesTagFilter = null;
+  closeNotesPanel();
+  showView("empty");
+  updateHeader();
+  renderTree();
+}
+
+function closeTab(node: TreeNode): void {
+  closeTabs([node]);
+}
+
+function closeTabs(nodes: TreeNode[]): void {
+  if (saving) return;
+  const closing = new Set(nodes);
+  const dirty = nodes.filter(node => node.dirty);
+  if (dirty.length && config.editor.confirmBeforeCloseUnsaved) {
+    const names = dirty.slice(0, 4).map(node => `“${node.name}”`).join("、");
+    if (!window.confirm(`${names}${dirty.length > 4 ? `等 ${dirty.length} 个文件` : ""}有未保存修改，放弃修改并关闭所选标签？`)) return;
+  }
+  const current = tabs.items.findIndex(tab => tab.node === activeNode);
+  const next = tabs.items.slice(current + 1).find(tab => !closing.has(tab.node))
+    ?? tabs.items.slice(0, current).reverse().find(tab => !closing.has(tab.node));
+  for (const node of closing) {
+    tabs.remove(node);
+    node.dirty = false;
+    node.content = undefined;
+    discardHandlerDraft(node);
+  }
+  if (!activeNode || !closing.has(activeNode)) renderTree();
+  else if (next) void openNode(next.node);
+  else clearDocument();
+}
+
+function showTabMenu(node: TreeNode, x: number, y: number): void {
+  const files = tabs.items.map(tab => tab.node);
+  const index = files.indexOf(node);
+  const close = (label: string, targets: TreeNode[]): MenuItem => ({
+    label, disabled: saving || !targets.length, action: () => closeTabs(targets),
+  });
+  showMenu([
+    close("关闭当前标签", [node]),
+    close("关闭其他标签", files.filter(file => file !== node)),
+    close("关闭左侧标签", files.slice(0, index)),
+    close("关闭右侧标签", files.slice(index + 1)),
+    close("关闭已保存标签", files.filter(file => !file.dirty)),
+    close("关闭全部标签", files),
+    { label: "", separator: true },
+    ...collections.menu(node),
+    { label: "复制文件路径", action: () => void copyPath(node.path) },
+    { label: "在资源管理器中打开", action: () => void revealNode(node) },
+  ], x, y);
+}
+
+const collections = new SidebarCollections({
+  render: renderTree,
+  lookup: ref => ref.kind === "file" ? tabs.find(ref.path)?.node : undefined,
+  icon: (ref: Shortcut) => {
+    const name = basename(ref.path);
+    const extension = name.includes(".") ? name.slice(name.lastIndexOf(".")) : "";
+    return iconFor({ kind: ref.kind, extension });
+  },
+  openFile: path => void openShortcut(path),
+  readFolder: async path => (await invoke<FileMetadata[]>("list_directory", { path })).map(createFileOrFolderNode),
+  copy: copyPath,
+  reveal: path => void revealNode({ path }),
+});
+
+async function openShortcut(path: string): Promise<void> {
+  if (saving) return;
+  try {
+    let node = tabs.find(path)?.node ?? findLoadedNode(path);
+    if (!node) {
+      const metadata = await invoke<FileMetadata>("get_file_metadata", { path });
+      if (metadata.isDirectory) throw new Error("该路径已变为文件夹");
+      node = createFileNode(metadata);
+    }
+    if (node.kind !== "file") throw new Error("该路径已变为文件夹");
+    await openNode(node);
+  } catch (error) { showToast(failureMessage(error), true); }
+}
+
+async function stepImage(direction: 1 | -1): Promise<void> {
+  const current = activeNode;
+  if (!current || activeDocumentHandler()?.id !== "image") return;
+  try {
+    const entries = await invoke<FileMetadata[]>("list_directory", { path: directoryOf(current.path) });
+    if (activeNode !== current) return;
+    const images = entries.filter(item => !item.isDirectory && findHandlerManifest(item.extension)?.id === "image")
+      .sort((a, b) => a.name.localeCompare(b.name, "zh-CN", { numeric: true }));
+    const index = images.findIndex(item => samePath(item.path, current.path));
+    if (index < 0 || images.length < 2) { showToast("当前文件夹没有其他可预览的图片"); return; }
+    const target = images[(index + direction + images.length) % images.length];
+    const next = tabs.find(target.path)?.node ?? findLoadedNode(target.path) ?? createFileNode(target);
+    // 浏览相邻图片复用当前标签，避免把整个目录加入文档列表。
+    if (!tabs.find(next.path)) {
+      const tab = tabs.find(current.path);
+      if (tab) tab.node = next;
+    }
+    await openNode(next);
+    if (activeNode === next) await scrollTreeToNode(next);
+  } catch (error) { showToast(failureMessage(error), true); }
+}
 
 // 懒加载 Handler 不能反向 import 控制器，需要回主界面的动作统一走这座桥。
 const handlerBridge: HandlerBridge = {
@@ -220,7 +350,7 @@ const SCRIPT_EDIT_EXTENSIONS = new Set([".bat", ".cmd", ".ps1"]);
 function getHandlerKind(node: TreeNode): HandlerKind {
   if (node.forceText) return "text";
   const extension = node.extension.toLowerCase();
-  if (SCRIPT_EDIT_EXTENSIONS.has(extension)) return "text";
+  if (SCRIPT_EDIT_EXTENSIONS.has(extension) || (config.handlers.text.enabled && extension === ".markdown")) return "text";
   if (config.handlers.text.enabled && config.handlers.text.extensions.some((item) => item.toLowerCase() === extension)) {
     return "text";
   }
@@ -312,14 +442,14 @@ const FILE_BADGE_VARIANTS: Record<string, string> = {
   ".bmp": "type-image",
 };
 
-function iconFor(node: TreeNode): { className: string; label: string } {
+function iconFor(node: Pick<TreeNode, "kind" | "extension">): { className: string; label: string } {
   if (node.kind === "workspace") return { className: "workspace", label: "WS" };
   if (node.kind === "docs") return { className: "docs", label: "DOC" };
   if (node.kind === "folder") return { className: "folder", label: "DIR" };
 
   const extension = node.extension.toLowerCase();
   let label = extension ? extension.slice(1, 5).toUpperCase() : "FILE";
-  if (getHandlerKind(node) === "text" && !extension) label = "TXT";
+  if (!extension && config.handlers.text.enabled && config.handlers.text.extensions.includes("")) label = "TXT";
   if (extension === ".doc" || extension === ".docx") label = "DOC";
   if (extension === ".xls" || extension === ".xlsx") label = "XLS";
   if (extension === ".ppt" || extension === ".pptx") label = "PPT";
@@ -339,25 +469,13 @@ function nodeVisibleInTree(node: TreeNode): boolean {
   return node.kind !== "file" && node.childrenLoaded && node.children.some(nodeVisibleInTree);
 }
 
-function sortTreeNodes(nodes: TreeNode[]): TreeNode[] {
-  return [...nodes].sort((left, right) => {
-    if (treeSortMode === "modified-desc") {
-      return right.modifiedTime - left.modifiedTime || left.name.localeCompare(right.name, "zh-CN");
-    }
-    if (treeSortMode === "name-desc") {
-      return right.name.localeCompare(left.name, "zh-CN");
-    }
-    const leftRank = left.kind === "file" ? (treeSortMode === "files-first" ? 0 : 1) : (treeSortMode === "files-first" ? 1 : 0);
-    const rightRank = right.kind === "file" ? (treeSortMode === "files-first" ? 0 : 1) : (treeSortMode === "files-first" ? 1 : 0);
-    return leftRank - rightRank || left.name.localeCompare(right.name, "zh-CN");
-  });
-}
-
 function visibleChildren(node: TreeNode): TreeNode[] {
   return sortTreeNodes(node.children.filter(nodeVisibleInTree));
 }
 
 function renderTree(): void {
+  tabs.render(activeNode);
+  collections.render(activeNode, treeFilter);
   treeElement.innerHTML = "";
   for (const node of roots) renderNode(node, 0);
   fileCountElement.textContent = `${countFiles({ children: roots } as TreeNode)} 个文件`;
@@ -403,6 +521,8 @@ function renderNode(node: TreeNode, depth: number): void {
 
   const actions = document.createElement("span");
   actions.className = "tree-actions";
+  const marker = node.kind !== "docs" && collections.marker(node.path);
+  if (marker) row.append(marker);
   if (node.kind !== "file") {
     const add = document.createElement("button");
     add.type = "button";
@@ -448,11 +568,9 @@ function renderNode(node: TreeNode, depth: number): void {
 }
 
 function selectContainer(node: TreeNode): void {
-  void disposeActiveHandler();
-  closeFindBar();
+  if (saving) return;
+  leaveDocument();
   activeNode = node;
-  activeSession = null;
-  resetLargeText();
   resetAnnotations();
   activeAnnotationId = null;
   notesTagFilter = null;
@@ -499,7 +617,7 @@ async function loadChildren(node: TreeNode): Promise<void> {
   renderTree();
   try {
     const entries = await invoke<FileMetadata[]>("list_directory", { path: node.path });
-    node.children = entries.map(createFileOrFolderNode);
+    node.children = entries.map(entry => tabs.find(entry.path)?.node ?? createFileOrFolderNode(entry));
     node.childrenLoaded = true;
   } catch (error) {
     node.expanded = false;
@@ -521,7 +639,7 @@ function createFileOrFolderNode(metadata: FileMetadata): TreeNode {
   return createFileNode(metadata);
 }
 
-async function revealNode(node: TreeNode): Promise<void> {
+async function revealNode(node: Pick<TreeNode, "path">): Promise<void> {
   try {
     await invoke("reveal_in_explorer", { path: node.path });
   } catch (error) {
@@ -533,6 +651,7 @@ function showNodeMenu(node: TreeNode, x: number, y: number): void {
   const items: MenuItem[] = [];
   if (node.kind === "file") {
     items.push({ label: "打开", action: () => void openNode(node) });
+    items.push(...collections.menu(node));
     items.push({ label: "重新加载", action: () => void reloadNode(node) });
     items.push({ label: "重命名", action: () => renameNode(node) });
     items.push({ label: "在资源管理器中打开", action: () => void revealNode(node) });
@@ -540,6 +659,7 @@ function showNodeMenu(node: TreeNode, x: number, y: number): void {
   } else {
     items.push({ label: node.expanded ? "折叠" : "展开", action: () => void toggleNode(node) });
     if (node.kind === "workspace" || node.kind === "folder") {
+      items.push(...collections.menu(node));
       items.push({ label: "重新加载", action: () => void reloadNode(node) });
       items.push({ label: "重命名", action: () => renameNode(node) });
       items.push({ label: "在资源管理器中打开", action: () => void revealNode(node) });
@@ -563,9 +683,10 @@ function showAddMenu(node: TreeNode, x: number, y: number): void {
 // —— 重新加载：文件重读磁盘，文件夹只刷新自己的子节点 ——
 async function reloadNode(node: TreeNode): Promise<void> {
   if (node.kind === "file") {
+    node = tabs.find(node.path)?.node ?? node;
     if (node.dirty && !window.confirm("当前文档有未保存修改，重新加载会丢弃它们，继续吗？")) return;
     try {
-      await openNode(node);
+      await openNode(node, { reload: true });
       showToast(`已重新加载 ${node.name}`);
     } catch (error) {
       showToast(failureMessage(error), true);
@@ -573,6 +694,7 @@ async function reloadNode(node: TreeNode): Promise<void> {
     return;
   }
   try {
+    collections.refreshFolder(node.path);
     node.childrenLoaded = false;
     node.expanded = false;
     await loadChildren(node);
@@ -665,7 +787,7 @@ function showFileInfoView(node: TreeNode, kind: InfoViewKind, subtitle: string, 
     { label: "位置", value: node.path },
   ];
   const actions: InfoViewAction[] = [];
-  if (options?.retry) actions.push({ id: "retry", label: "重新尝试", primary: true, execute: () => void openNode(node) });
+  if (options?.retry) actions.push({ id: "retry", label: "重新尝试", primary: true, execute: () => void openNode(node, { reload: true }) });
   if (options?.openAsText) actions.push({ id: "text", label: "以文本方式打开", primary: !options.retry, execute: () => void openNode(node, { forceText: true }) });
   if (options?.loadLarge) actions.push({ id: "large", label: "仍要分批只读加载", primary: true, execute: () => void openLargeText(node, true) });
   if (isRunnable(node.extension, config.runners)) actions.push({ id: "run", label: "在终端运行", execute: () => void runDocument(node) });
@@ -688,7 +810,12 @@ function closeNotesPanel(): void {
 }
 
 function updateHeader(): void {
+  statusFileElement.textContent = activeNode?.kind === "file" ? formatMeta(activeNode) : "";
+  statusFileElement.title = statusFileElement.textContent;
+  editorEncodingElement.textContent = activeSession && activeNode && samePath(activeSession.path, activeNode.path)
+    ? activeSession.encoding.toUpperCase() : "";
   if (!activeNode) {
+    statusCursorElement.textContent = "";
     docNameElement.textContent = "未选择文档";
     docMetaElement.textContent = "从左侧选择一个文档以开始";
     docMetaElement.classList.remove("path-copyable");
@@ -731,10 +858,10 @@ function updateHeader(): void {
   }
 
   const handler = getHandlerKind(activeNode);
-  const editable = handler === "text" || handler === "xlsx";
-  const readonlyPreview = handler === "pdf" || handler === "docx" || hasHandler(activeNode.extension);
+  const editable = !largeText && (activeDocumentHandler()?.capabilities.editable ?? (handler === "text" || handler === "xlsx"));
+  const readonlyPreview = !!largeText || handler === "pdf" || handler === "docx" || hasHandler(activeNode.extension);
   docNameElement.textContent = activeNode.name;
-  docMetaElement.textContent = formatMeta(activeNode);
+  docMetaElement.textContent = activeNode.path;
   docMetaElement.classList.add("path-copyable");
   docMetaElement.title = "点击复制完整路径";
   modePillElement.textContent = editable ? "可编辑" : readonlyPreview ? "只读预览" : "未接入";
@@ -775,7 +902,7 @@ async function runActiveDocument(): Promise<void> {
 }
 
 function isMarkdownNode(node: TreeNode | null): boolean {
-  return node?.kind === "file" && node.extension.toLowerCase() === ".md";
+  return node?.kind === "file" && [".md", ".markdown"].includes(node.extension.toLowerCase());
 }
 
 function isHtmlNode(node: TreeNode | null): boolean {
@@ -805,7 +932,22 @@ function renderMarkdownPreview(): void {
     markdownPreviewRevision = markdownContentRevision;
   }
   markdownPreviewElement.innerHTML = markdownPreviewHtml;
-  highlightPreviewAnnotations(markdownPreviewElement, annotationsForPanel());
+  highlightPreviewAnnotations(markdownPreviewElement, annotationsForPanel(), source);
+  hydrateMarkdown(markdownPreviewElement, activeNode!.path, path => openPaths([path]));
+}
+
+function refreshPreviewNotes(): void {
+  const root = previewRoot();
+  if (!root) return;
+  highlightPreviewAnnotations(root, annotationsForPanel(), currentSourceForAnnotations());
+  highlightActiveNote(root);
+  refreshFindForDocumentChange();
+}
+
+function highlightActiveNote(root: HTMLElement): void {
+  for (const mark of root.querySelectorAll<HTMLElement>(".md-annotation-hl")) {
+    mark.classList.toggle("is-active", mark.dataset.annotationId === activeAnnotationId);
+  }
 }
 
 // §8: HTML 静态预览委托给 features/html-preview（净化 + CSP + 沙箱 iframe）。
@@ -839,10 +981,12 @@ function setMarkdownViewMode(mode: MarkdownViewMode): void {
       updateCursorStatus();
     }
   } else {
+    disposeMarkdown();
     showView("text");
     statusModeElement.textContent = "文本编辑";
     updateTextStatus();
   }
+  refreshFindForDocumentChange();
 }
 
 function ensureEditor(): TextEditor {
@@ -884,7 +1028,8 @@ function closeComposer(): void {
 function annotationPositionLabel(entry: AnnotationEntry, range?: TextRange): string {
   if (entry.scope === "text-range") {
     const target = range || (entry.locator && "start" in entry.locator ? entry.locator : null);
-    if (textEditor && target) {
+    if (activeDocumentHandler()?.id === "docx") return "DOCX 文段";
+    if (activeSession && textEditor && target) {
       const startLine = textEditor.lineOf(target.start);
       const endLine = textEditor.lineOf(target.end);
       return startLine === endLine ? `L${startLine}` : `L${startLine}–L${endLine}`;
@@ -898,7 +1043,7 @@ function annotationPositionLabel(entry: AnnotationEntry, range?: TextRange): str
 }
 
 function annotationsForPanel(): ResolvedAnnotation[] {
-  const runtime = textEditor ? currentMarkerRanges(textEditor.view) : null;
+  const runtime = activeSession && textEditor ? currentMarkerRanges(textEditor.view) : null;
   return resolvedAnnotations().map((item) => {
     if (item.entry.scope === "text-range" && item.resolution === "resolved" && runtime) {
       const range = runtime.get(item.entry.id);
@@ -909,7 +1054,7 @@ function annotationsForPanel(): ResolvedAnnotation[] {
 }
 
 function syncAnnotationMarkers(): void {
-  if (!textEditor) return;
+  if (!activeSession || !textEditor || !annotationDocument()) return;
   const items = annotationsForPanel()
     .filter((item) => item.entry.scope === "text-range" && item.resolution === "resolved" && item.range && item.range.end > item.range.start)
     .map((item) => ({ id: item.entry.id, range: item.range as TextRange }));
@@ -963,20 +1108,25 @@ function renderAnnotationUi(): void {
 }
 
 function selectionTextRange(): TextRange | null {
-  if (!textEditor || markdownViewMode === "preview") return null;
+  if (!activeSession || !textEditor || markdownViewMode === "preview") return null;
   const range = textEditor.selectionRange();
   return range.start === range.end ? null : range;
 }
 
+function previewRoot(): HTMLElement | null {
+  if (activeDocumentHandler()?.id === "docx") return docxContentElement;
+  return activeSession && isMarkdownNode(activeNode) && markdownViewMode === "preview" ? markdownPreviewElement : null;
+}
+
 function previewQuote(): string {
-  if (!isMarkdownNode(activeNode) || markdownViewMode !== "preview") return "";
+  const root = previewRoot();
   const selection = window.getSelection();
-  if (!selection || selection.isCollapsed || !selection.anchorNode || !markdownPreviewElement.contains(selection.anchorNode)) return "";
+  if (!root || !selection || selection.isCollapsed || !root.contains(selection.anchorNode) || !root.contains(selection.focusNode)) return "";
   return selection.toString().trim().slice(0, 240);
 }
 
 function anchorRectForBubble(): DOMRect | null {
-  if (markdownViewMode === "preview") {
+  if (previewRoot() || activeDocumentHandler()?.capabilities.spreadsheet) {
     const selection = window.getSelection();
     if (!selection || selection.rangeCount === 0) return null;
     const rect = selection.getRangeAt(0).getBoundingClientRect();
@@ -998,14 +1148,17 @@ function scheduleAnnotationBubble(): void {
 }
 
 function updateAnnotationBubble(): void {
-  const isTextNode = Boolean(activeNode?.kind === "file" && getHandlerKind(activeNode) === "text" && textEditor);
-  const hasSelection = isTextNode && Boolean(selectionTextRange() || previewQuote());
+  const hasSelection = Boolean(selectionTextRange() || previewQuote() || (activeDocumentHandler()?.capabilities.spreadsheet && selectedCellText()));
   const rect = hasSelection ? anchorRectForBubble() : null;
-  if (!isTextNode || !hasSelection || !rect || !annotationDocument() || !config.annotations.enabled || composer?.open) {
+  if (!rect || !annotationDocument() || !config.annotations.enabled || composer?.open || findBarElement.contains(document.activeElement)) {
     hideAnnotationBubble();
     return;
   }
   const hostRect = contentElement.getBoundingClientRect();
+  if (rect.bottom < hostRect.top || rect.top > hostRect.bottom || rect.left > hostRect.right || rect.right < hostRect.left) {
+    hideAnnotationBubble();
+    return;
+  }
   annotationBubbleElement.style.left = `${Math.max(8, Math.min(rect.left - hostRect.left, hostRect.width - 96))}px`;
   annotationBubbleElement.style.top = `${Math.max(8, Math.min(rect.bottom - hostRect.top + 8, hostRect.height - 40))}px`;
   annotationBubbleElement.classList.remove("hidden");
@@ -1016,31 +1169,36 @@ function hideAnnotationBubble(): void {
 }
 
 async function commitAnnotationChange(mutate: () => void | Promise<unknown>): Promise<boolean> {
-  await mutate();
+  if (saving) { showToast("正在保存，请稍后重试"); return false; }
+  const document = annotationDocument();
+  if (!document) return false;
+  saving = true;
   try {
+    await mutate();
+    if (annotationDocument() !== document) return false;
     return await persistAnnotations();
   } catch (error) {
-    renderAnnotationUi();
-    showToast(failureMessage(error), true);
+    if (annotationDocument() === document) restoreAnnotationSnapshot(currentSourceForAnnotations());
+    showToast(`批注未保存，${failureMessage(error)}`, true);
     return false;
+  } finally {
+    saving = false;
   }
 }
 
 function annotationSubmit(scope: CreateAnnotationInput["scope"], locator: CreateAnnotationInput["locator"], anchor: CreateAnnotationInput["anchor"]): (text: string, tags: string[]) => Promise<void> {
   return async (text: string, tags: string[]) => {
     const persisted = await commitAnnotationChange(() => createAnnotation({ scope, locator, anchor, text, tags }));
-    if (persisted) showToast(`已写入 ${activeNode?.name || ""}${config.annotations.extension}`);
+    if (persisted) {
+      closeComposer();
+      showToast(`已写入 ${activeNode?.name || ""}${config.annotations.extension}`);
+    }
   };
 }
 
 function openComposerForContext(context: ComposerContext, submit: (text: string, tags: string[]) => void | Promise<void>, at?: { x: number; y: number }): void {
   const instance = ensureComposer();
-  instance.setOptions({
-    onSubmit: async (text, tags) => {
-      await submit(text, tags);
-      instance.close();
-    },
-  });
+  instance.setOptions({ onSubmit: submit });
   instance.openAt(context, at);
 }
 
@@ -1063,31 +1221,30 @@ function openTextSelectionComposer(): void {
 function openPreviewSelectionComposer(): void {
   const quote = previewQuote();
   if (!quote) return;
-  const source = textEditor ? textEditor.getText() : activeNode?.content || "";
-  const outcome = resolveTextAnchor(source, null, { quote, prefix: "", suffix: "" });
-  let range: TextRange | null = outcome.resolution === "resolved" ? outcome.range || null : null;
-  if (!range) range = mapRenderedQuoteToSource(source, quote);
+  const root = previewRoot();
+  if (!root) return;
+  const source = currentSourceForAnnotations();
+  const range = mapPreviewSelection(root, source);
   if (!range) {
-    showToast("预览选区无法唯一定位到源码；请切换到编辑模式选择范围后添加批注。", true);
+    showToast("选区没有可定位的正文，请重新选择文段。", true);
     return;
   }
-  const anchor = buildAnchor(source, range);
-  openComposerForContext({ quote, scopeHint: "预览选区（已定位到源码）" }, annotationSubmit("text-range", range, anchor));
+  const rect = anchorRectForBubble();
+  openComposerForContext({ quote, scopeHint: root === docxContentElement ? "DOCX 文段" : "预览文段" },
+    annotationSubmit("text-range", range, buildAnchor(source, range)), rect ? { x: rect.left, y: rect.bottom } : undefined);
   hideAnnotationBubble();
 }
 
 function openContextComposer(at?: { x: number; y: number }): void {
-  if (!activeNode || activeNode.kind !== "file" || !annotationDocument()) return;
-  const handler = getHandlerKind(activeNode);
-  if (handler === "text") {
-    if (markdownViewMode === "preview" && previewQuote()) {
-      openPreviewSelectionComposer();
-      return;
-    }
-    if (selectionTextRange()) {
-      openTextSelectionComposer();
-      return;
-    }
+  if (!activeNode || activeNode.kind !== "file" || !annotationDocument() || !config.annotations.enabled) return;
+  if (previewQuote()) return openPreviewSelectionComposer();
+  if (selectionTextRange()) return openTextSelectionComposer();
+  const cell = activeDocumentHandler()?.capabilities.spreadsheet && selectedCellText();
+  if (cell) {
+    openComposerForContext({ quote: cell.anchor.quote.slice(0, 240), scopeHint: `${cell.locator.sheet}!${cell.locator.cell} 文段` },
+      annotationSubmit("cell", cell.locator, cell.anchor), at);
+    hideAnnotationBubble();
+    return;
   }
   const target = activeDocumentHandler()?.annotationTarget?.();
   if (target) {
@@ -1107,8 +1264,10 @@ function openEditComposer(id: string): void {
   instance.setOptions({
     onSubmit: async (text, tags) => {
       const persisted = await commitAnnotationChange(() => updateAnnotationText(id, text, tags));
-      if (persisted) showToast("已更新批注");
-      instance.close();
+      if (persisted) {
+        instance.close();
+        showToast("已更新批注");
+      }
     },
   });
   instance.openAt({ quote: item.entry.anchor?.quote, scopeHint: `编辑批注 · ${annotationPositionLabel(item.entry, item.range)}`, tags: item.entry.tags, text: item.entry.text });
@@ -1132,36 +1291,51 @@ async function deleteAnnotation(id: string): Promise<void> {
 function focusAnnotationTarget(item: ResolvedAnnotation): void {
   const { entry, resolution, range } = item;
   if (entry.scope === "text-range") {
-    if (!activeNode || getHandlerKind(activeNode) !== "text" || !textEditor) return;
-    if (isMarkdownNode(activeNode) && markdownViewMode !== "edit") setMarkdownViewMode("edit");
+    if (activeSession && isMarkdownNode(activeNode) && !largeText && markdownViewMode !== "preview") setMarkdownViewMode("preview");
     if (resolution !== "resolved" || !range || range.end <= range.start) {
       showToast(resolution === "ambiguous" ? "有多处相似内容，定位不确定，请人工确认原文。" : "原位置已无法定位，批注内容仍会保留。", true);
       return;
     }
-    textEditor.selectRange(range);
+    const root = previewRoot();
+    if (root) {
+      highlightActiveNote(root);
+      const mark = root.querySelector<HTMLElement>(".md-annotation-hl.is-active");
+      if (mark) mark.scrollIntoView({ block: "center", inline: "nearest" });
+      else showToast("这段源码在浏览模式中没有可见正文。");
+    } else if (activeSession && textEditor && range.end <= textEditor.getText().length) {
+      textEditor.selectRange(range);
+    }
     return;
   }
   const locator = entry.locator;
   if (!locator) return;
   if (entry.scope === "page" || entry.scope === "cell") {
     const { sheet, cell, page } = locator as { sheet?: string; cell?: string; page?: number };
-    activeDocumentHandler()?.locate?.({ sheet, cell, page });
+    const located = activeDocumentHandler()?.locate?.({ sheet, cell, page });
+    if (!located) showToast("原位置已无法定位，批注仍会保留。", true);
+    else if (entry.scope === "cell" && "sheet" in locator && !focusCellText(locator, entry.anchor)) {
+      showToast("已定位单元格，原文段可能已更改。", true);
+    }
   }
 }
 
 function activateAnnotation(id: string, options?: { fromMarker?: boolean }): void {
   activeAnnotationId = id;
   if (options?.fromMarker) {
+    notesFilter = "all";
+    notesTagFilter = null;
     workareaElement.classList.add("notes-open");
     notesPanelElement.classList.remove("hidden");
   }
   const item = annotationsForPanel().find((annotation) => annotation.entry.id === id);
-  if (item) focusAnnotationTarget(item);
+  if (item && !(options?.fromMarker && activeSession && markdownViewMode === "edit")) focusAnnotationTarget(item);
   renderAnnotationUi();
+  if (options?.fromMarker) notesListElement.querySelector(".note-card-active")?.scrollIntoView({ block: "nearest" });
 }
 
 function currentSourceForAnnotations(): string {
-  if (!activeNode || activeNode.kind !== "file" || getHandlerKind(activeNode) !== "text") return "";
+  if (activeDocumentHandler()?.id === "docx") return docxContentElement.textContent || "";
+  if (!activeNode || !activeSession) return "";
   return textEditor ? textEditor.getText() : activeNode.content || "";
 }
 
@@ -1221,15 +1395,23 @@ function toggleNotes(): void {
   notesPanelElement.classList.toggle("hidden", !open);
 }
 
-async function openNode(node: TreeNode, options?: { preferEdit?: boolean; forceText?: boolean }): Promise<void> {
+async function openNode(node: TreeNode, options?: { preferEdit?: boolean; forceText?: boolean; reload?: boolean }): Promise<void> {
+  if (saving) { showToast("正在保存，请稍后切换"); return; }
+  const tab = tabs.add(node);
+  node = tab.node;
+  if (activeNode === node && !options?.reload && !options?.forceText) { renderTree(); return; }
+  leaveDocument();
+  const revision = openRevision;
+  if (options?.reload) {
+    tab.editor = undefined;
+    tab.session = undefined;
+    node.content = undefined;
+    node.dirty = false;
+    discardHandlerDraft(node);
+  }
   if (options?.forceText) node.forceText = true;
-  void disposeActiveHandler();
-  closeFindBar();
-  closeComposer();
   activeNode = node;
-  activeSession = null;
-  resetLargeText();
-  markdownViewMode = isMarkdownNode(node) ? (options?.preferEdit ? "edit" : "preview") : "edit";
+  markdownViewMode = options?.preferEdit ? "edit" : tab.mode ?? (isMarkdownNode(node) ? "preview" : "edit");
   setMarkdownBarEnabled(isPreviewableNode(node));
   markdownContentRevision = 0;
   markdownPreviewRevision = -1;
@@ -1240,17 +1422,20 @@ async function openNode(node: TreeNode, options?: { preferEdit?: boolean; forceT
   notesTagFilter = null;
   updateHeader();
   renderAnnotationUi();
-  if (node.kind === "file" && getHandlerKind(node) !== "text") void loadAnnotationsForNode(node);
   showView("loading");
   renderTree();
-  if (node.kind === "file" && hasHandler(node.extension)) {
+  if (!node.forceText && node.kind === "file" && hasHandler(node.extension)) {
     try {
-      if (await openWithHandler(node, config, handlerBridge)) {
+      const opened = await openWithHandler(node, config, handlerBridge);
+      if (revision !== openRevision) return;
+      if (opened) {
+        void loadAnnotationsForNode(node);
         updateHeader();
         renderTree();
         return;
       }
     } catch (error) {
+      if (revision !== openRevision) return;
       statusModeElement.textContent = "加载失败";
       statusInfoElement.textContent = commandFailure(error).code || "HANDLER_ERROR";
       showFileInfoView(node, "load-error", "⚠ 无法解析该文件", { retry: true });
@@ -1262,32 +1447,34 @@ async function openNode(node: TreeNode, options?: { preferEdit?: boolean; forceT
   const handler = getHandlerKind(node);
   if (handler !== "text") {
     statusModeElement.textContent = "只读预览";
+    void loadAnnotationsForNode(node);
     statusInfoElement.textContent = "处理器待接入";
     showFileInfoView(node, "unsupported", "当前版本暂不支持预览", { openAsText: node.extension.toLowerCase() !== ".exe" });
     return;
   }
 
   try {
-    const documentModel = await invoke<TextDocument>("read_text_file", { path: node.path });
-    if (activeNode?.id !== node.id) return;
-    node.content = documentModel.content;
-    node.encoding = documentModel.encoding;
-    node.size = documentModel.size;
-    node.modifiedTime = documentModel.modifiedTime;
-    node.dirty = false;
-    activeSession = {
-      path: documentModel.path,
-      encoding: documentModel.encoding,
-      size: documentModel.size,
-      modifiedTime: documentModel.modifiedTime,
-    };
     const editor = ensureEditor();
-    editor.setReadonly(false);
-    editor.loadText(documentModel.content);
-    editorFileLabelElement.textContent = `${node.name} · 文本编辑`;
-    editorEncodingElement.textContent = documentModel.encoding.toUpperCase();
-    if (isMarkdownNode(node)) {
-      setMarkdownViewMode(options?.preferEdit ? "edit" : "preview");
+    let session: TextSession;
+    if (tab.editor && tab.session) {
+      session = { ...tab.session, path: node.path };
+      editor.restore(tab.editor);
+    } else {
+      const model = await invoke<TextDocument>("read_text_file", { path: node.path });
+      if (revision !== openRevision) return;
+      session = model;
+      editor.setReadonly(false);
+      editor.loadText(model.content);
+      node.dirty = false;
+    }
+    node.content = editor.getText();
+    node.encoding = session.encoding;
+    node.size = session.size;
+    node.modifiedTime = session.modifiedTime;
+    activeSession = { path: session.path, encoding: session.encoding, size: session.size, modifiedTime: session.modifiedTime };
+    if (isPreviewableNode(node)) {
+      setMarkdownViewMode(markdownViewMode);
+      if (markdownPreviewElement.parentElement) markdownPreviewElement.parentElement.scrollTop = tab.previewScroll ?? 0;
     } else {
       statusModeElement.textContent = "文本编辑";
       updateTextStatus();
@@ -1295,9 +1482,9 @@ async function openNode(node: TreeNode, options?: { preferEdit?: boolean; forceT
     }
     updateHeader();
     renderTree();
-    if (node.kind === "file") void loadAnnotationsForNode(node);
+    void loadAnnotationsForNode(node);
   } catch (error) {
-    if (activeNode?.id !== node.id) return;
+    if (revision !== openRevision) return;
     const failure = commandFailure(error);
     statusModeElement.textContent = "加载失败";
     statusInfoElement.textContent = failure.code || "FILE_ERROR";
@@ -1317,8 +1504,7 @@ function updateCursorStatus(): void {
     statusCursorElement.textContent = "—";
     return;
   }
-  const handler = getHandlerKind(activeNode);
-  if (handler === "text") {
+  if (activeSession) {
     const line = textEditor ? textEditor.lineOf(textEditor.selectionAnchor()) : 1;
     statusCursorElement.textContent = markdownViewMode === "preview" ? "预览模式" : `第 ${line} 行`;
     return;
@@ -1334,7 +1520,7 @@ function updateTextStatus(): void {
 }
 
 function findSupported(): boolean {
-  return Boolean(activeNode && activeSession && getHandlerKind(activeNode) === "text");
+  return activeNode?.kind === "file" && (findInEditor() || !!findPreviewRoot() || !!findPdfSource());
 }
 
 // —— 大文本：分批只读加载（§14.2）。首块立即出内容，接近底部再取下一块。 ——
@@ -1360,20 +1546,8 @@ function updateLargeTextStatus(): void {
   const loaded = Math.min(session.nextOffset, session.size);
   const percent = session.size > 0 ? Math.floor((loaded / session.size) * 100) : 100;
   statusInfoElement.textContent = `只读分批 · 已加载 ${formatBytes(loaded)} / ${formatBytes(session.size)}（${percent}%）`;
-  const bar = editorFileLabelElement.querySelector<HTMLElement>(".large-text-more");
-  if (loaded < session.size) {
-    if (bar) bar.textContent = `继续加载（已 ${percent}%）`;
-    else {
-      const button = document.createElement("button");
-      button.type = "button";
-      button.className = "large-text-more";
-      button.textContent = `继续加载（已 ${percent}%）`;
-      button.addEventListener("click", () => void loadNextTextChunk());
-      editorFileLabelElement.append(button);
-    }
-  } else {
-    bar?.remove();
-  }
+  loadMoreTextButton.classList.toggle("hidden", loaded >= session.size);
+  loadMoreTextButton.title = `已加载 ${percent}%，点击继续加载`;
 }
 
 async function loadNextTextChunk(): Promise<void> {
@@ -1393,6 +1567,9 @@ async function loadNextTextChunk(): Promise<void> {
     if (largeText !== session || session.task !== largeTextTask || activeNode?.id !== node.id) return;
     textEditor?.appendChunk(chunk.content);
     session.nextOffset = chunk.nextOffset;
+    resolveAllAnnotations(currentSourceForAnnotations());
+    renderAnnotationUi();
+    refreshFindForDocumentChange();
     updateLargeTextStatus();
   } catch (error) {
     if (largeText === session) statusInfoElement.textContent = "后续内容加载失败，可重试或滚动到本段底部。";
@@ -1413,6 +1590,7 @@ function bindLargeTextScroll(): void {
 }
 
 async function openLargeText(node: TreeNode, forced: boolean): Promise<void> {
+  const revision = openRevision;
   const decision = decideOpenMode(node.size, editableLimitBytes());
   if (decision.mode === "external" && !forced) {
     showFileInfoView(node, "too-large", decision.reason, { loadLarge: true });
@@ -1426,7 +1604,7 @@ async function openLargeText(node: TreeNode, forced: boolean): Promise<void> {
       length: TEXT_CHUNK_BYTES,
       encoding: null,
     });
-    if (activeNode?.id !== node.id) return;
+    if (revision !== openRevision || activeNode?.id !== node.id) return;
     largeTextTask += 1;
     largeText = {
       path: chunk.path,
@@ -1449,16 +1627,17 @@ async function openLargeText(node: TreeNode, forced: boolean): Promise<void> {
     node.modifiedTime = chunk.modifiedTime;
     node.encoding = chunk.encoding;
     node.dirty = false;
-    editorFileLabelElement.textContent = `${node.name} · 大文本只读`;
-    editorEncodingElement.textContent = chunk.encoding.toUpperCase();
+    markdownViewMode = "edit";
+    setMarkdownBarEnabled(false);
     bindLargeTextScroll();
+    void loadAnnotationsForNode(node);
     statusModeElement.textContent = "大文本只读";
     updateLargeTextStatus();
     showView("text");
     updateHeader();
     renderTree();
   } catch (error) {
-    if (activeNode?.id !== node.id) return;
+    if (revision !== openRevision || activeNode?.id !== node.id) return;
     const failure = commandFailure(error);
     statusModeElement.textContent = "加载失败";
     statusInfoElement.textContent = failure.code || "CHUNK_ERROR";
@@ -1470,115 +1649,214 @@ async function openLargeText(node: TreeNode, forced: boolean): Promise<void> {
 
 function resetLargeText(): void {
   largeText = null;
+  loadMoreTextButton.classList.add("hidden");
   largeTextTask += 1;
   const scroller = textEditor?.view.scrollDOM;
   if (scroller) scroller.onscroll = null;
 }
 
+let previewFind: PreviewFind | null = null;
+let pdfFind: PdfFind | null = null;
+let readingPdf = false;
+let pendingFindDirection: 1 | -1 | null = null;
+let searchedDoc: TextEditor["view"]["state"]["doc"] | null = null;
+
+function findInEditor(): boolean {
+  return !!(activeSession && textEditor && !textPaneElement.classList.contains("hidden"));
+}
+
+function findPreviewRoot(): HTMLElement | null {
+  if (!markdownPreviewPaneElement.classList.contains("hidden")) return markdownPreviewElement;
+  if (!docxPaneElement.classList.contains("hidden")) return docxContentElement;
+  if (!officePaneElement.classList.contains("hidden")) return officeBodyElement;
+  return null;
+}
+
+function createPreviewFind(): PreviewFind | null {
+  const root = findPreviewRoot();
+  if (!root || !findInputElement.value) return null;
+  return new PreviewFind(root, root === markdownPreviewElement ? markdownPreviewPaneElement : root);
+}
+
+function findPdfSource(): PdfFind | null {
+  const handler = activeDocumentHandler();
+  return handler && !pdfPaneElement.classList.contains("hidden") ? pdfFindSources.get(handler) ?? null : null;
+}
+
+function canReplace(): boolean {
+  return findInEditor() && !largeText && !textEditor?.isReadonly;
+}
+
+function setReplaceMode(enabled: boolean): void {
+  for (const control of [replaceInputElement, replaceButton, replaceAllButton]) {
+    control.classList.toggle("hidden", !enabled);
+    control.disabled = !enabled;
+  }
+}
+
 function updateFindHighlights(): void {
-  if (!textEditor) return;
-  const active = findMatches[findMatchIndex];
-  textEditor.view.dispatch({
-    effects: setFindHighlights.of(findMatches.map((match) => ({
-      start: match.start,
-      end: match.end,
-      active: Boolean(active && match.start === active.start && match.end === active.end),
-    }))),
+  textEditor?.view.dispatch({
+    effects: setFindHighlights.of(findMatches.map((match, index) => ({ ...match, active: index === findMatchIndex }))),
   });
 }
 
+function updateFindStatus(page?: number): void {
+  const count = `${findMatches.length}${findMatchesCapped ? "+" : ""}`;
+  const parts = [];
+  if (findInputElement.value) {
+    if (findMatchIndex >= 0) parts.push(`${findMatchIndex + 1} / ${count}`);
+    else parts.push(findMatches.length ? `${count} 个匹配` : "无匹配");
+  }
+  if (largeText) parts.push(largeText.nextOffset < largeText.size ? "仅查找已加载内容" : "已全部加载");
+  if (page) parts.push(`第 ${page} 页`);
+  if (pdfFind?.failedPages) parts.push(`${pdfFind.failedPages} 页提取失败`);
+  findStatusElement.textContent = parts.join(" · ");
+}
+
+function matchFindSource(source: string): void {
+  findMatches = collectTextMatches(source, findInputElement.value, findCaseInput.checked, MAX_FIND_MATCHES + 1);
+  findMatchesCapped = findMatches.length > MAX_FIND_MATCHES;
+  if (findMatchesCapped) findMatches.pop();
+  if (previewFind) previewFind.mark(findMatches);
+  if (searchedDoc) updateFindHighlights();
+  updateFindStatus();
+}
+
 function refreshFindMatches(): void {
+  if (findBarElement.classList.contains("hidden")) return;
   findMatches = [];
   findMatchIndex = -1;
   findMatchesCapped = false;
-  const query = findInputElement.value;
-  if (!findSupported() || !textEditor || !query) {
-    findStatusElement.textContent = query ? "无匹配" : "";
-    updateFindHighlights();
+  pdfFind?.clear();
+  readingPdf = false;
+  pendingFindDirection = null;
+  pdfFind = findPdfSource();
+  if (pdfFind && findInputElement.value) {
+    readingPdf = true;
+    findStatusElement.textContent = "正在提取 PDF 文字…";
+    void pdfFind.readText().then((text) => {
+      if (text === null || !pdfFind || pdfFind !== findPdfSource()) return;
+      readingPdf = false;
+      matchFindSource(text);
+      if (!text.trim() && !pdfFind.failedPages) findStatusElement.textContent = "PDF 无可搜索文字";
+      if (pendingFindDirection) findNextMatch(pendingFindDirection);
+    });
     return;
   }
-  findMatches = collectTextMatches(textEditor.getText(), query, findCaseInput.checked);
-  findMatchesCapped = findMatches.length >= MAX_FIND_MATCHES;
-  findStatusElement.textContent = findMatches.length
-    ? (findMatchesCapped ? `${MAX_FIND_MATCHES}+ 个匹配` : `${findMatches.length} 个匹配`)
-    : "无匹配";
-  updateFindHighlights();
+  if (findInEditor() && textEditor) {
+    searchedDoc = textEditor.view.state.doc;
+    matchFindSource(findInputElement.value ? textEditor.getText() : "");
+    return;
+  }
+  previewFind ??= createPreviewFind();
+  if (previewFind && findInputElement.value) {
+    matchFindSource(previewFind.text);
+  } else {
+    previewFind?.clear();
+    updateFindStatus();
+  }
+}
+
+function refreshFindForDocumentChange(): void {
+  if (findBarElement.classList.contains("hidden")) return;
+  if (!findSupported()) return closeFindBar();
+  if (findInEditor() && searchedDoc === textEditor?.view.state.doc) return;
+  if (!canReplace()) setReplaceMode(false);
+  if (searchedDoc && !findInEditor()) {
+    findMatches = [];
+    updateFindHighlights();
+    searchedDoc = null;
+  }
+  const active = previewFind ? findMatchIndex : -1;
+  previewFind?.clear();
+  previewFind = createPreviewFind();
+  refreshFindMatches();
+  // 批注重绘会替换文字节点，重建高亮时保留匹配序号和当前阅读位置。
+  if (previewFind && findMatches[active]) {
+    findMatchIndex = active;
+    previewFind.select(active, false);
+    updateFindStatus();
+  }
 }
 
 function selectFindMatch(index: number): void {
-  if (findMatches.length === 0 || !textEditor) return;
+  if (!findMatches.length) return;
   findMatchIndex = (index + findMatches.length) % findMatches.length;
   const match = findMatches[findMatchIndex];
-  textEditor.selectRange(match);
-  findStatusElement.textContent = `${findMatchIndex + 1} / ${findMatches.length}`;
-  updateFindHighlights();
+  const handler = activeDocumentHandler();
+  if (pdfFind && handler) return updateFindStatus(pdfFind.select(match, handler));
+  if (previewFind) previewFind.select(findMatchIndex);
+  else if (findInEditor() && textEditor) {
+    textEditor.selectRange(match, { focus: false });
+    updateFindHighlights();
+  }
+  updateFindStatus();
 }
 
 function findNextMatch(direction: 1 | -1): void {
-  refreshFindMatches();
-  if (findMatches.length === 0 || !textEditor) return;
-  const cursor = textEditor.selectionRange().start;
-  let index = -1;
-  if (direction > 0) {
-    index = findMatches.findIndex((match) => match.start > cursor);
-  } else {
-    for (let candidate = findMatches.length - 1; candidate >= 0; candidate -= 1) {
-      if (findMatches[candidate].end < cursor) {
-        index = candidate;
-        break;
-      }
-    }
+  if (readingPdf) {
+    pendingFindDirection = direction;
+    return;
   }
-  if (index < 0) index = direction > 0 ? 0 : findMatches.length - 1;
-  selectFindMatch(index);
+  if (findInEditor() && textEditor) {
+    refreshFindForDocumentChange();
+    selectFindMatch(nextMatchIndex(findMatches, direction, textEditor.selectionRange()));
+  } else {
+    selectFindMatch(findMatchIndex === -1 ? (direction === 1 ? 0 : -1) : findMatchIndex + direction);
+  }
 }
 
 function openFindBar(replaceMode: boolean): void {
+  hideAnnotationBubble();
   if (activeDocumentHandler()?.focusSearch?.()) return;
   if (!findSupported()) {
-    showToast("当前视图不支持源码查找/替换。", true);
+    showToast(isHtmlNode(activeNode) ? "请切换到源码模式查找 HTML。" : "当前视图不支持查找。", true);
     return;
   }
-  if (activeNode && isMarkdownNode(activeNode) && markdownViewMode !== "edit") setMarkdownViewMode("edit");
+  if (replaceMode && !canReplace()) showToast("当前视图只支持查找，无法替换。", true);
   findBarElement.classList.remove("hidden");
-  replaceInputElement.classList.toggle("hidden", !replaceMode);
-  replaceButton.classList.toggle("hidden", !replaceMode);
-  replaceAllButton.classList.toggle("hidden", !replaceMode);
+  setReplaceMode(replaceMode && canReplace());
   refreshFindMatches();
   findInputElement.focus();
   findInputElement.select();
 }
 
 function closeFindBar(): void {
+  if (findBarElement.classList.contains("hidden")) return;
+  const restoreFocus = findBarElement.contains(document.activeElement) && findInEditor();
   findBarElement.classList.add("hidden");
   findMatches = [];
   findMatchIndex = -1;
   findMatchesCapped = false;
-  updateFindHighlights();
+  if (searchedDoc) updateFindHighlights();
+  searchedDoc = null;
+  previewFind?.clear();
+  previewFind = null;
+  pdfFind?.clear();
+  pdfFind = null;
+  readingPdf = false;
+  pendingFindDirection = null;
+  if (restoreFocus) textEditor?.focus();
 }
 
 function replaceCurrentMatch(): void {
-  if (!findSupported() || !textEditor) return;
-  const editor = textEditor;
-  const query = findInputElement.value;
-  const { start, end } = editor.selectionRange();
-  const selected = editor.getText().slice(start, end);
-  const same = findCaseInput.checked ? selected === query : selected.toLocaleLowerCase() === query.toLocaleLowerCase();
-  if (!query || !same) {
-    findNextMatch(1);
-    return;
-  }
-  const replacement = replaceInputElement.value;
-  editor.replaceRange({ from: start, to: end, insert: replacement });
-  editor.selectRange({ start, end: start + replacement.length });
+  if (!canReplace() || !textEditor || replaceInputElement.disabled) return;
+  refreshFindForDocumentChange();
+  const start = textEditor.selectionAnchor();
+  const match = findMatches[nextMatchIndex(findMatches, 1, { start, end: start })];
+  if (!match) return;
+  const insert = replaceInputElement.value;
+  textEditor.replaceRange({ from: match.start, to: match.end, insert });
+  const cursor = match.start + insert.length;
   refreshFindMatches();
-  findNextMatch(1);
+  if (findMatches.length) selectFindMatch(nextMatchIndex(findMatches, 1, { start: cursor, end: cursor }));
+  else textEditor.selectRange({ start: cursor, end: cursor }, { focus: false });
 }
 
 function replaceAllMatches(): void {
-  if (!findSupported() || !textEditor) return;
-  refreshFindMatches();
-  if (findMatches.length === 0) return;
+  if (!canReplace() || !textEditor || replaceInputElement.disabled) return;
+  refreshFindForDocumentChange();
+  if (!findMatches.length) return;
   if (findMatchesCapped) {
     showToast(`匹配超过 ${MAX_FIND_MATCHES} 处，请缩小查询范围后再全部替换。`, true);
     return;
@@ -1601,23 +1879,31 @@ function markDirty(): void {
   }
   updateTextStatus();
   renderTree();
+  queueMicrotask(refreshFindForDocumentChange);
 }
 
 async function saveCurrent(): Promise<void> {
+  if (saving) return;
+  saving = true;
+  try { await saveDocument(); } finally { saving = false; }
+}
+
+async function saveDocument(): Promise<void> {
   if (!activeNode) return;
-  if (textEditor?.isReadonly) {
+  if (activeSession && textEditor?.isReadonly) {
     showToast("大文本只读模式不支持保存。", true);
     return;
   }
   // 表格类 Handler（csv/xlsx）自己序列化，保存后统一由这里回写节点状态。
   if (activeDocumentHandler()?.save) {
+    if (!activeNode.dirty) return;
     statusInfoElement.textContent = "保存中…";
     try {
       const metadata = await saveActiveHandler();
       if (metadata) {
         activeNode.size = metadata.size;
         activeNode.modifiedTime = metadata.modifiedTime;
-        activeNode.dirty = false;
+        activeNode.dirty = activeDocumentHandler()?.isDirty?.() ?? false;
         updateHeader();
         renderTree();
         showToast(`已保存 ${activeNode.name}`);
@@ -1646,8 +1932,8 @@ async function saveCurrent(): Promise<void> {
     if (activeNode?.id !== node.id) return;
     node.size = metadata.size;
     node.modifiedTime = metadata.modifiedTime;
-    node.content = content;
-    node.dirty = false;
+    node.content = editor.getText();
+    node.dirty = editor.toFileText() !== content;
     activeSession = { ...session, size: metadata.size, modifiedTime: metadata.modifiedTime };
     editor.setLastSavedText(content);
     updateTextStatus();
@@ -1655,7 +1941,7 @@ async function saveCurrent(): Promise<void> {
     renderTree();
     showToast(`已保存 ${node.name}`);
     try {
-      await syncAfterSave(content, currentMarkerRanges(editor.view));
+      if (!node.dirty) await syncAfterSave(editor.getText(), currentMarkerRanges(editor.view));
     } catch {
       showToast("文件已保存，但批注位置更新失败。批注文件仍保留旧位置，可稍后重新定位。", true);
     }
@@ -1690,15 +1976,6 @@ function closeNamePrompt(): void {
   nameOverlayElement.classList.add("hidden");
 }
 
-function openHelp(): void {
-  helpContentElement.innerHTML = markdownRenderer.render(configHelpMarkdown);
-  helpOverlayElement.classList.remove("hidden");
-}
-
-function closeHelp(): void {
-  helpOverlayElement.classList.add("hidden");
-}
-
 function openSettings(): void {
   textExtensionsInput.value = config.handlers.text.extensions.join(", ");
   maxTextSizeInput.value = String(Math.max(1, config.editor.maxTextFileSizeMb));
@@ -1710,7 +1987,7 @@ function openSettings(): void {
   runnersInput.value = config.runners.length > 0 ? JSON.stringify(config.runners, null, 2) : "";
   applyTheme(config.appearance.theme);
   settingsOverlayElement.classList.remove("hidden");
-  window.setTimeout(() => textExtensionsInput.focus(), 0);
+  resetSettingsView();
 }
 
 function restoreSettingsDefaults(): void {
@@ -1723,6 +2000,7 @@ function restoreSettingsDefaults(): void {
   shellOpenWithInput.checked = fallbackConfig.shell.openWith;
   runnersInput.value = "";
   requestTheme(fallbackConfig.appearance.theme);
+  resetSettingsView();
 }
 
 interface FileIconRepairReport {
@@ -1770,12 +2048,14 @@ function normalizeExtensions(value: string): string[] {
 
 async function saveSettings(): Promise<void> {
   const textExtensions = normalizeExtensions(textExtensionsInput.value);
-  const maxSize = Number.parseInt(maxTextSizeInput.value, 10);
+  const maxSize = maxTextSizeInput.valueAsNumber;
   if (textExtensions.length === 0) {
+    focusSettingsField(textExtensionsInput);
     showToast("文本后缀不能为空。", true);
     return;
   }
   if (!Number.isInteger(maxSize) || maxSize < 1) {
+    focusSettingsField(maxTextSizeInput);
     showToast("文本大小上限必须是大于等于 1 的整数 MB。", true);
     return;
   }
@@ -1801,6 +2081,7 @@ async function saveSettings(): Promise<void> {
         } as AppConfig["runners"][number];
       });
     } catch (error) {
+      focusSettingsField(runnersInput, failureMessage(error));
       showToast(`运行器配置无效：${failureMessage(error)}`, true);
       return;
     }
@@ -1846,6 +2127,7 @@ async function saveSettings(): Promise<void> {
     }
     config = nextConfig;
     closeSettings();
+    updateHeader();
     renderTree();
     showToast("配置已保存");
   } catch (error) {
@@ -1898,6 +2180,7 @@ async function createFolder(parent: TreeNode, name: string): Promise<void> {
     const metadata = await invoke<FileMetadata>("create_folder", { parentPath, name });
     const folder = createFileOrFolderNode(metadata);
     parent.children.push(folder);
+    collections.refreshFolder(parentPath);
     parent.expanded = true;
     parent.childrenLoaded = true;
     renderTree();
@@ -1925,6 +2208,7 @@ async function createDocument(parent: TreeNode, name: string): Promise<void> {
     });
     const documentNode = createFileNode(metadata);
     parent.children.push(documentNode);
+    collections.refreshFolder(parentPath);
     parent.expanded = true;
     parent.childrenLoaded = true;
     renderTree();
@@ -1965,10 +2249,19 @@ function renameNode(node: TreeNode): void {
 }
 
 async function renameDocument(node: TreeNode, newName: string): Promise<void> {
+  if (saving) return;
   const oldPath = node.path;
+  const renamedTabs = tabs.items.filter(tab => samePath(tab.node.path, oldPath));
   try {
     const metadata = await invoke<FileMetadata>("rename_document", { path: oldPath, newName });
-    rewriteNodePaths(node, oldPath, metadata.path);
+    for (const root of roots) rewriteNodePaths(root, oldPath, metadata.path);
+    for (const tab of tabs.items) tab.node.path = replacePathPrefix(tab.node.path, oldPath, metadata.path);
+    collections.rewrite(path => replacePathPrefix(path, oldPath, metadata.path));
+    collections.refreshFolder(directoryOf(oldPath));
+    for (const tab of renamedTabs) {
+      tab.node.name = metadata.name;
+      tab.node.extension = metadata.extension;
+    }
     node.name = metadata.name;
     node.extension = metadata.extension;
     node.size = metadata.size;
@@ -1979,7 +2272,19 @@ async function renameDocument(node: TreeNode, newName: string): Promise<void> {
     }
     renderTree();
     updateHeader();
-    if (activeNode?.kind === "file" && containsNode(node, activeNode)) void loadAnnotationsForNode(activeNode);
+    if (largeText) largeText.path = replacePathPrefix(largeText.path, oldPath, metadata.path);
+    if (activeNode?.kind === "file" && (containsNode(node, activeNode) || renamedTabs.some(tab => tab.node === activeNode))) {
+      if (activeDocumentHandler()?.save) {
+        // 重新挂载时让表格使用改名后的保存路径。
+        const target = activeNode;
+        leaveDocument();
+        activeNode = null;
+        await openNode(target);
+      } else {
+        if (previewRoot() === markdownPreviewElement) renderMarkdownPreview();
+        void loadAnnotationsForNode(activeNode);
+      }
+    }
     void saveWorkspaceState();
     showToast(`已重命名为 ${metadata.name}`);
   } catch (error) {
@@ -1989,7 +2294,10 @@ async function renameDocument(node: TreeNode, newName: string): Promise<void> {
 
 function workspaceRootFor(target: TreeNode, workspace: TreeNode): TreeNode | null {
   if (workspace.kind !== "workspace") return null;
-  return workspace.id === target.id || containsNode(workspace, target) ? workspace : null;
+  // 从分组直接打开的文件可能还没有在原目录中展开。
+  const root = workspace.path.replace(/[\\/]+$/, "").toLowerCase();
+  const path = target.path.toLowerCase();
+  return containsNode(workspace, target) || path.startsWith(`${root}\\`) || path.startsWith(`${root}/`) ? workspace : null;
 }
 
 function isDocumentsNode(target: TreeNode | null): boolean {
@@ -2037,22 +2345,21 @@ function removeNode(node: TreeNode): void {
     }
     return container.children.some((child) => removeFrom(child));
   };
-  if (!window.confirm(`仅从 QuickEdit 列表移除“${node.name}”？\n磁盘文件和未来的 .qnote 不会被删除。`)) return;
+  if (saving) return;
+  const removed = tabs.items.filter(tab => containsNode(node, tab.node));
+  const dirty = removed.filter(tab => tab.node.dirty).length;
+  if (!window.confirm(`从列表移除“${node.name}”？磁盘文件会保留。${dirty ? `将放弃 ${dirty} 个文件的未保存修改。` : ""}`)) return;
   if (!removeFrom({ children: roots } as TreeNode)) return;
+  for (const tab of removed) {
+    tabs.remove(tab.node);
+    discardHandlerDraft(tab.node);
+  }
+  // 从列表移除工作区不影响单独置顶的子文件。
+  collections.rewrite(path => samePath(path, node.path) ? "" : path);
   if (activeNode && containsNode(node, activeNode)) {
-    activeNode = null;
-    activeSession = null;
-    resetLargeText();
-    resetAnnotations();
-    activeAnnotationId = null;
-    notesTagFilter = null;
-    closeComposer();
-    hideAnnotationBubble();
-    workareaElement.classList.remove("notes-open");
-    notesPanelElement.classList.add("hidden");
-    renderAnnotationUi();
-    showView("empty");
-    updateHeader();
+    const next = tabs.items[tabs.items.length - 1];
+    if (next) void openNode(next.node);
+    else clearDocument();
   }
   renderTree();
   void saveWorkspaceState();
@@ -2099,29 +2406,7 @@ async function chooseDocuments(): Promise<void> {
   try {
     const selected = await open({ title: "打开文档", multiple: true, directory: false });
     const paths = selected === null ? [] : Array.isArray(selected) ? selected : [selected];
-    let added = 0;
-    let lastAdded: TreeNode | null = null;
-    for (const path of paths) {
-      const metadata = await invoke<FileMetadata>("get_file_metadata", { path });
-      if (metadata.isDirectory || metadata.name.toLowerCase().endsWith(".qnote")) continue;
-      const existing = findLoadedNode(metadata.path);
-      if (existing) {
-        lastAdded = existing;
-        continue;
-      }
-      const node = createFileNode(metadata);
-      docsSection.children.push(node);
-      lastAdded = node;
-      added += 1;
-    }
-    docsSection.expanded = true;
-    renderTree();
-    void saveWorkspaceState();
-    if (lastAdded) {
-      if (activeNode?.id !== lastAdded.id) await openNode(lastAdded);
-      await scrollTreeToNode(lastAdded);
-    }
-    if (added > 0) showToast(`已加入 ${added} 个文档`);
+    await openPaths(paths);
   } catch (error) {
     showToast(failureMessage(error), true);
   }
@@ -2141,9 +2426,6 @@ async function chooseWorkspace(): Promise<void> {
       return;
     }
     const workspace = createContainer("workspace", metadata.name || basename(metadata.path), metadata.path);
-           workspace.size = metadata.size;
-           workspace.modifiedTime = metadata.modifiedTime;
-           workspace.createdTime = metadata.createdTime;
     workspace.size = metadata.size;
     workspace.modifiedTime = metadata.modifiedTime;
     workspace.createdTime = metadata.createdTime;
@@ -2256,6 +2538,10 @@ function bindSidebarResize(): void {
 }
 
 function bindEvents(): void {
+  document.getElementById("openFiles")!.onclick = () => void chooseDocuments();
+  document.getElementById("openWorkspace")!.onclick = () => void chooseWorkspace();
+  document.getElementById("imagePrevious")!.onclick = () => void stepImage(-1);
+  document.getElementById("imageNext")!.onclick = () => void stepImage(1);
   docMetaElement.addEventListener("click", () => void copyActivePath());
   logoButton.addEventListener("click", (event) => {
     event.stopPropagation();
@@ -2271,16 +2557,17 @@ function bindEvents(): void {
     treeFilter = treeSearchInput.value.trim().toLowerCase();
     renderTree();
   });
-  treeSortSelect.addEventListener("change", () => {
-    treeSortMode = treeSortSelect.value as TreeSortMode;
-    renderTree();
-  });
+  bindTreeSort(renderTree);
   document.addEventListener("contextmenu", (event) => {
     const target = event.target instanceof Element ? event.target : null;
     if (!target?.closest(".tree-row")) event.preventDefault();
   }, true);
   if (hasTauriRuntime()) {
     const appWindow = getCurrentWindow();
+    void appWindow.onCloseRequested(event => {
+      const dirty = tabs.items.filter(tab => tab.node.dirty).length;
+      if (saving || (dirty && config.editor.confirmBeforeCloseUnsaved && !window.confirm(`有 ${dirty} 个文件未保存，放弃修改并退出？`))) event.preventDefault();
+    });
     winMinimizeButton.addEventListener("click", () => void appWindow.minimize());
     winMaximizeButton.addEventListener("click", () => void appWindow.toggleMaximize());
     winCloseButton.addEventListener("click", () => void appWindow.close());
@@ -2298,6 +2585,7 @@ function bindEvents(): void {
   markdownPreviewButton.addEventListener("click", () => { setMarkdownViewMode("preview"); updateAnnotationBubble(); });
   toastCloseButton.addEventListener("click", hideToast);
   notesButton.addEventListener("click", toggleNotes);
+  loadMoreTextButton.addEventListener("click", () => void loadNextTextChunk());
   docRunButton.addEventListener("click", () => void runActiveDocument());
   closeNotesButton.addEventListener("click", () => {
     workareaElement.classList.remove("notes-open");
@@ -2312,7 +2600,9 @@ function bindEvents(): void {
   noteFilterAllButton.addEventListener("click", () => { notesFilter = "all"; renderAnnotationUi(); });
   noteFilterOpenButton.addEventListener("click", () => { notesFilter = "open"; renderAnnotationUi(); });
   noteTagFilterClearButton.addEventListener("click", () => { notesTagFilter = null; renderAnnotationUi(); });
-  markdownPreviewElement.addEventListener("click", (event) => {
+  contentElement.addEventListener("scroll", scheduleAnnotationBubble, true);
+  contentElement.addEventListener("click", (event) => {
+    if (!window.getSelection()?.isCollapsed) return;
     const highlight = event.target instanceof HTMLElement ? event.target.closest<HTMLElement>(".md-annotation-hl") : null;
     if (!highlight?.dataset.annotationId) return;
     activateAnnotation(highlight.dataset.annotationId, { fromMarker: true });
@@ -2320,10 +2610,9 @@ function bindEvents(): void {
   annotationBubbleElement.addEventListener("mousedown", (event) => event.preventDefault());
   annotationBubbleElement.addEventListener("click", () => openContextComposer());
   contentElement.addEventListener("contextmenu", (event) => {
-    if (!annotationDocument() || !config.annotations.enabled) return;
+    if (composer?.open || !annotationDocument() || !config.annotations.enabled) return;
     showMenu([{ label: "＋ 添加批注", action: () => openContextComposer({ x: event.clientX, y: event.clientY }) }], event.clientX, event.clientY);
   });
-  helpCloseButton.addEventListener("click", closeHelp);
   settingsCloseButton.addEventListener("click", closeSettings);
   settingsCancelButton.addEventListener("click", closeSettings);
   settingsSaveButton.addEventListener("click", () => void saveSettings());
@@ -2333,7 +2622,6 @@ function bindEvents(): void {
   themeDarkButton.addEventListener("click", () => requestTheme("dark"));
   themeSystemButton.addEventListener("click", () => requestTheme("system"));
   findInputElement.addEventListener("input", refreshFindMatches);
-  replaceInputElement.addEventListener("input", () => undefined);
   findCaseInput.addEventListener("change", refreshFindMatches);
   findPrevButton.addEventListener("click", () => findNextMatch(-1));
   findNextButton.addEventListener("click", () => findNextMatch(1));
@@ -2341,12 +2629,14 @@ function bindEvents(): void {
   replaceAllButton.addEventListener("click", replaceAllMatches);
   findCloseButton.addEventListener("click", closeFindBar);
   findInputElement.addEventListener("keydown", (event) => {
+    if (event.isComposing) return;
     if (event.key === "Enter") { event.preventDefault(); findNextMatch(event.shiftKey ? -1 : 1); }
-    if (event.key === "Escape") closeFindBar();
+    if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); closeFindBar(); }
   });
   replaceInputElement.addEventListener("keydown", (event) => {
+    if (event.isComposing) return;
     if (event.key === "Enter") { event.preventDefault(); replaceCurrentMatch(); }
-    if (event.key === "Escape") closeFindBar();
+    if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); closeFindBar(); }
   });
   document.addEventListener("selectionchange", () => {
     scheduleAnnotationBubble();
@@ -2358,11 +2648,50 @@ function bindEvents(): void {
     if (event.key === "Enter") confirmName();
   });
   document.addEventListener("keydown", (event) => {
+    if (event.isComposing || event.defaultPrevented) return;
+    const modal = document.querySelector(".overlay:not(.hidden)") || composer?.open;
+    if (event.key === "F1") {
+      event.preventDefault();
+      if (!modal) { hideMenu(); openHelp(); }
+      return;
+    }
+    if (!helpOverlayElement.classList.contains("hidden")) {
+      if (event.key === "Escape") { event.preventDefault(); closeHelp(); }
+      return;
+    }
+    if (modal && event.key !== "Escape") return;
+    const ctrl = (event.ctrlKey || event.metaKey) && !event.altKey;
+    if (ctrl && event.key === "Tab") {
+      event.preventDefault();
+      tabs.step(activeNode, event.shiftKey ? -1 : 1);
+      return;
+    }
+    if (ctrl && !event.shiftKey && event.key.toLowerCase() === "w" && activeNode?.kind === "file") {
+      event.preventDefault();
+      closeTab(activeNode);
+      return;
+    }
+    if (ctrl && !event.shiftKey && event.key.toLowerCase() === "o") {
+      event.preventDefault();
+      void chooseDocuments();
+      return;
+    }
+    if (event.key === "F3" && !findBarElement.classList.contains("hidden")) {
+      event.preventDefault();
+      findNextMatch(event.shiftKey ? -1 : 1);
+      return;
+    }
+    if (!event.altKey && !ctrl && !event.shiftKey && activeDocumentHandler()?.id === "image" &&
+        (event.key === "ArrowLeft" || event.key === "ArrowRight") &&
+        !(event.target instanceof Element && event.target.closest("input,textarea,select,[contenteditable],.terminal-panel,.document-tabs"))) {
+      event.preventDefault();
+      void stepImage(event.key === "ArrowLeft" ? -1 : 1);
+      return;
+    }
     if (event.key === "Escape") {
       hideMenu();
       closeNamePrompt();
       closeSettings();
-      closeHelp();
       closeFindBar();
       closeComposer();
     }
@@ -2376,12 +2705,12 @@ function bindEvents(): void {
       void terminalFeature.toggle();
       return;
     }
-    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "f") {
+    if (ctrl && !event.shiftKey && event.key.toLowerCase() === "f") {
       event.preventDefault();
       openFindBar(false);
       return;
     }
-    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "h") {
+    if (ctrl && !event.shiftKey && event.key.toLowerCase() === "h") {
       event.preventDefault();
       openFindBar(true);
       return;
@@ -2400,7 +2729,7 @@ function bindEvents(): void {
       stepDocument(event.key === "ArrowDown" ? 1 : -1);
       return;
     }
-    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "s") {
+    if (ctrl && !event.shiftKey && event.key.toLowerCase() === "s") {
       event.preventDefault();
       void saveCurrent();
     }
@@ -2438,11 +2767,12 @@ async function openPaths(paths: string[]): Promise<void> {
         if (existing) {
           lastAdded = existing;
         } else {
-          const node = createFileNode(metadata);
+          const node = tabs.find(metadata.path)?.node ?? createFileNode(metadata);
           docsSection.children.push(node);
           lastAdded = node;
           added += 1;
         }
+        tabs.add(lastAdded);
       }
     } catch {
       showToast(`无法打开 ${path}`, true);
@@ -2487,7 +2817,7 @@ async function initialize(): Promise<void> {
   onAnnotationsChanged(() => {
     renderAnnotationUi();
     activeDocumentHandler()?.refreshMarkers?.();
-    if (isMarkdownNode(activeNode) && markdownViewMode === "preview") renderMarkdownPreview();
+    if (annotationDocument()) refreshPreviewNotes();
   });
   renderAnnotationUi();
   if (!hasTauriRuntime()) {
@@ -2498,7 +2828,7 @@ async function initialize(): Promise<void> {
   try {
     config = await invoke<AppConfig>("load_config");
     applyTheme(config.appearance.theme);
-    runtimeHintElement.textContent = "本地文件服务已连接 · V2.2";
+    runtimeHintElement.textContent = "本地文件服务已连接 · V2.4.2";
   } catch {
     config = fallbackConfig;
     applyTheme(config.appearance.theme);

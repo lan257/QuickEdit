@@ -84,6 +84,7 @@ export class AnnotationComposer {
     this.quoteElement.textContent = context.quote ? `“${context.quote}”` : "";
     this.quoteElement.classList.toggle("hidden", !context.quote);
     this.hintElement.textContent = context.scopeHint;
+    this.addButton.textContent = context.text ? "保存" : "添加";
     this.inputElement.value = context.text || "";
     this.selectedTags.clear();
     for (const tag of context.tags || []) this.selectedTags.add(tag);
@@ -93,16 +94,16 @@ export class AnnotationComposer {
     const host = this.root.parentElement;
     if (host && anchor) {
       const hostRect = host.getBoundingClientRect();
-      const width = 300;
+      const width = this.root.offsetWidth;
       const left = Math.max(8, Math.min(anchor.x - hostRect.left, hostRect.width - width - 12));
       this.root.style.transform = "";
       this.root.style.left = `${left}px`;
-      this.root.style.top = `${Math.max(8, anchor.y - hostRect.top + 10)}px`;
+      this.root.style.top = `${Math.max(8, Math.min(anchor.y - hostRect.top + 10, hostRect.height - this.root.offsetHeight - 8))}px`;
       this.root.style.right = "auto";
       this.root.style.bottom = "auto";
     } else if (host) {
       this.root.style.left = "50%";
-      this.root.style.top = "64px";
+      this.root.style.top = `${Math.max(8, Math.min(64, host.clientHeight - this.root.offsetHeight - 8))}px`;
       this.root.style.transform = "translateX(-50%)";
     }
     window.setTimeout(() => {
@@ -123,8 +124,12 @@ export class AnnotationComposer {
 
   private async submit(): Promise<void> {
     const text = this.inputElement.value.trim();
-    if (!text) return;
-    await this.options.onSubmit(text, [...this.selectedTags]);
-    this.inputElement.value = "";
+    if (!text || this.addButton.disabled) return;
+    this.addButton.disabled = true;
+    try {
+      await this.options.onSubmit(text, [...this.selectedTags]);
+    } finally {
+      this.addButton.disabled = false;
+    }
   }
 }

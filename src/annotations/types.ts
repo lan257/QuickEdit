@@ -12,6 +12,7 @@ export interface PageLocator {
 export interface CellLocator {
   sheet: string;
   cell: string;
+  range?: TextRange;
 }
 
 export interface TextAnchor {

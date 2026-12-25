@@ -6,7 +6,7 @@ import { showView } from "../../ui/views";
 export function createDocxHandler(): DocumentHandler {
   const capabilities: DocumentCapabilities = {
     editable: false,
-    searchable: false,
+    searchable: true,
     replaceable: false,
     annotatable: true,
   };

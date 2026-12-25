@@ -1,263 +1,281 @@
 import { invoke } from "@tauri-apps/api/core";
 import type * as XLSX from "xlsx";
 import { readFileBytes } from "../../core/binary-file";
-import type { DocumentCapabilities, DocumentHandler, HandlerBridge, HandlerContext, HandlerLocator } from "../../core/handler-registry";
+import type { DocumentHandler, HandlerBridge, HandlerLocator } from "../../core/handler-registry";
 import type { FileMetadata } from "../../core/types";
-import { cellAnnotations, firstAnnotationId } from "../../annotations/scope-queries";
-import { excelMetaElement, excelTableWrapElement, sheetTabsElement } from "../../ui/elements";
+import { excelMetaElement, excelTableWrapElement as viewport, sheetTabsElement } from "../../ui/elements";
 import { showView } from "../../ui/views";
+import { columnName, gridButton, mountGrid, type GridAddress } from "./grid";
+import "./xlsx.css";
 
-// SheetJS 只在第一次打开表格时加载；实例跨文档复用。
-let xlsxModule: typeof import("xlsx") | null = null;
-
-// 一次只渲染 200 行，超出部分分页浏览，避免整表铺进 DOM（§14.5）。
 const PAGE_ROWS = 200;
-const MAX_COLUMNS = 30;
+const PAGE_COLUMNS = 64;
 
-function columnName(column: number): string {
-  let value = column + 1;
-  let result = "";
-  while (value > 0) {
-    const remainder = (value - 1) % 26;
-    result = String.fromCharCode(65 + remainder) + result;
-    value = Math.floor((value - 1) / 26);
-  }
-  return result;
+function pager(axis: string, first: number, last: number, offset: number, size: number, change: (offset: number) => void): HTMLElement {
+  const group = document.createElement("div");
+  group.className = "sheet-pager";
+  const pages = Math.ceil((last - first + 1) / size);
+  const page = (offset - first) / size + 1;
+  const previous = gridButton(`‹ 上一${axis}`, `上一${axis}`, () => change(offset - size));
+  previous.disabled = page <= 1;
+  const next = gridButton(`下一${axis} ›`, `下一${axis}`, () => change(offset + size));
+  next.disabled = page >= pages;
+  const input = document.createElement("input");
+  input.type = "number";
+  input.min = "1";
+  input.max = String(pages);
+  input.value = String(page);
+  input.setAttribute("aria-label", `${axis}序号，共 ${pages} ${axis}`);
+  input.onchange = () => {
+    const target = Math.min(pages, Math.max(1, Math.floor(input.valueAsNumber || page)));
+    input.value = String(target);
+    if (target !== page) change(first + (target - 1) * size);
+  };
+  group.append(previous, input, `/ ${pages}`, next);
+  return group;
 }
 
 export function createXlsxHandler(): DocumentHandler {
-  const capabilities: DocumentCapabilities = {
-    editable: true,
-    searchable: false,
-    replaceable: false,
-    annotatable: true,
-    spreadsheet: true,
-  };
+  let utils: typeof XLSX.utils;
   let workbook: XLSX.WorkBook | null = null;
   let sheetName = "";
-  let selected: { sheet: string; cell: string } | null = null;
+  let selected: GridAddress | null = null;
   let session: { path: string; size: number; modifiedTime: number } | null = null;
   let dirty = false;
-  let bridge: HandlerBridge | null = null;
+  let revision = 0;
+  let bridge: HandlerBridge;
   let disposed = false;
   let rowOffset = 0;
-  let matrix: unknown[][] = [];
-  const sheetCache = new Map<string, unknown[][]>();
+  let columnOffset = 0;
+  let scrollTop = 0;
+  let scrollLeft = 0;
+  let grid: ReturnType<typeof mountGrid> | null = null;
+  const toolbar = document.createElement("div");
+  toolbar.className = "xlsx-controls";
+  const pages = document.createElement("div");
+  pages.className = "xlsx-pages";
 
-  const matrixOf = (name: string): unknown[][] => {
-    const cached = sheetCache.get(name);
-    if (cached) return cached;
-    const sheet = workbook?.Sheets[name];
-    const rows = sheet && xlsxModule ? xlsxModule.utils.sheet_to_json<unknown[]>(sheet, { header: 1, raw: false, defval: "" }) : [];
-    sheetCache.set(name, rows);
-    return rows;
-  };
+  function bounds(name: string): XLSX.Range {
+    return utils.decode_range(workbook!.Sheets[name]["!ref"] || "A1");
+  }
 
-  const goToCell = (address: string): void => {
-    const row = Number(address.replace(/[A-Z]+/g, "")) - 1;
-    if (!Number.isFinite(row) || row < 0) return;
-    rowOffset = Math.floor(row / PAGE_ROWS) * PAGE_ROWS;
-  };
+  function display(cell: XLSX.CellObject | undefined): string {
+    if (!cell) return "";
+    if (cell.v == null && cell.f) return `=${cell.f}`;
+    return utils.format_cell(cell);
+  }
 
-  const render = (): void => {
-    if (!workbook || !xlsxModule) return;
-    sheetTabsElement.innerHTML = "";
+  function find(needle: string): GridAddress[] {
+    const matches: GridAddress[] = [];
+    if (!workbook) return matches;
+    for (const sheet of workbook.SheetNames) {
+      // Scan actual cells only. A sparse sheet may declare the entire Excel grid in !ref.
+      const data = workbook.Sheets[sheet];
+      const hits: XLSX.CellAddress[] = [];
+      for (const address in data) {
+        if (address[0] !== "!" && display(data[address]).toLowerCase().includes(needle)) {
+          hits.push(utils.decode_cell(address));
+        }
+      }
+      hits.sort((a, b) => a.r - b.r || a.c - b.c);
+      for (const hit of hits) matches.push({ sheet, cell: utils.encode_cell(hit) });
+    }
+    return matches;
+  }
+
+  function changePage(row: number, column: number): void {
+    const rowChanged = row !== rowOffset;
+    const columnChanged = column !== columnOffset;
+    rowOffset = row;
+    columnOffset = column;
+    selected = null;
+    render();
+    if (rowChanged) viewport.scrollTop = 0;
+    if (columnChanged) viewport.scrollLeft = 0;
+    bridge.refreshCursor();
+  }
+
+  function render(): void {
+    if (!workbook || !grid) return;
+    sheetTabsElement.replaceChildren();
     for (const name of workbook.SheetNames) {
       const tab = document.createElement("button");
       tab.type = "button";
       tab.className = `sheet-tab${name === sheetName ? " active" : ""}`;
       tab.textContent = name;
-      tab.addEventListener("click", () => {
+      tab.onclick = () => {
+        if (name === sheetName) return;
         sheetName = name;
-        matrix = matrixOf(name);
-        rowOffset = 0;
-        selected = null;
-        render();
-      });
+        const { s } = bounds(name);
+        changePage(s.r, s.c);
+        viewport.scrollTop = viewport.scrollLeft = 0;
+      };
       sheetTabsElement.append(tab);
     }
+    sheetTabsElement.querySelector(".active")?.scrollIntoView({ block: "nearest", inline: "nearest" });
     const sheet = workbook.Sheets[sheetName];
-    const totalRows = Math.max(matrix.length, 1);
-    const rowCount = Math.min(PAGE_ROWS, Math.max(totalRows - rowOffset, 1));
-    const colCount = Math.min(Math.max(...matrix.map((row) => row.length), 1), MAX_COLUMNS);
+    const { s, e } = bounds(sheetName);
+    const lastRow = Math.min(rowOffset + PAGE_ROWS - 1, e.r);
+    const lastColumn = Math.min(columnOffset + PAGE_COLUMNS - 1, e.c);
     const table = document.createElement("table");
-    const thead = document.createElement("thead");
-    const headRow = document.createElement("tr");
+    const header = table.createTHead().insertRow();
     const corner = document.createElement("th");
     corner.textContent = "#";
-    headRow.append(corner);
-    for (let column = 0; column < colCount; column += 1) {
+    header.append(corner);
+    for (let c = columnOffset; c <= lastColumn; c++) {
       const th = document.createElement("th");
-      th.textContent = columnName(column);
-      headRow.append(th);
+      th.textContent = columnName(c);
+      header.append(th);
     }
-    thead.append(headRow);
-    table.append(thead);
-    const tbody = document.createElement("tbody");
-    for (let windowRow = 0; windowRow < rowCount; windowRow += 1) {
-      const rowIndex = rowOffset + windowRow;
-      const tr = document.createElement("tr");
-      const rowNumber = document.createElement("th");
-      rowNumber.textContent = String(rowIndex + 1);
-      tr.append(rowNumber);
-      const row = matrix[rowIndex] || [];
-      for (let column = 0; column < colCount; column += 1) {
-        const td = document.createElement("td");
-        td.contentEditable = "true";
-        td.textContent = String(row[column] ?? "");
-        const address = xlsxModule.utils.encode_cell({ r: rowIndex, c: column });
-        td.dataset.sheet = sheetName;
-        td.dataset.cell = address;
-        const noteCount = cellAnnotations(sheetName, address).length;
-        if (noteCount > 0) td.dataset.noteLabel = noteCount > 1 ? `●${noteCount}` : "●";
-        const selectCell = (): void => {
-          selected = { sheet: sheetName, cell: address };
-          bridge?.refreshCursor();
-        };
-        td.addEventListener("click", (event) => {
-          selectCell();
-          if (noteCount === 0) return;
-          const rect = td.getBoundingClientRect();
-          if (event.clientX >= rect.right - 22 && event.clientY <= rect.top + 18) {
-            const id = firstAnnotationId(cellAnnotations(sheetName, address));
-            if (id) bridge?.revealAnnotation(id);
-          }
-        });
-        td.addEventListener("focus", selectCell);
-        td.addEventListener("contextmenu", selectCell);
-        td.addEventListener("input", () => {
-          if (!sheet) return;
-          sheet[address] = { t: "s", v: td.textContent || "" };
-          if (!sheet["!ref"]) sheet["!ref"] = "A1";
-          dirty = true;
-          bridge?.markDirty();
-        });
-        tr.append(td);
+    const body = table.createTBody();
+    for (let r = rowOffset; r <= lastRow; r++) {
+      const tr = body.insertRow();
+      const number = document.createElement("th");
+      number.textContent = String(r + 1);
+      tr.append(number);
+      for (let c = columnOffset; c <= lastColumn; c++) {
+        const address = utils.encode_cell({ r, c });
+        tr.append(grid.cell(sheetName, address, display(sheet[address])));
       }
-      tbody.append(tr);
     }
-    table.append(tbody);
-    excelTableWrapElement.replaceChildren(table);
-    const lastRow = Math.min(rowOffset + rowCount, totalRows);
-    excelMetaElement.textContent = `${workbook.SheetNames.length} 个工作表 · ${sheetName} · 第 ${rowOffset + 1}-${lastRow} 行 / 共 ${totalRows} 行`;
-    if (totalRows > PAGE_ROWS) {
-      const pager = document.createElement("div");
-      pager.className = "sheet-pager";
-      const previous = document.createElement("button");
-      previous.type = "button";
-      previous.className = "sheet-tab sheet-page";
-      previous.textContent = "‹ 上一段";
-      previous.disabled = rowOffset <= 0;
-      previous.addEventListener("click", () => {
-        rowOffset = Math.max(0, rowOffset - PAGE_ROWS);
-        selected = null;
-        render();
-      });
-      const next = document.createElement("button");
-      next.type = "button";
-      next.className = "sheet-tab sheet-page";
-      next.textContent = "下一段 ›";
-      next.disabled = lastRow >= totalRows;
-      next.addEventListener("click", () => {
-        rowOffset = Math.min(totalRows - 1, rowOffset + PAGE_ROWS);
-        selected = null;
-        render();
-      });
-      const page = document.createElement("span");
-      page.className = "sheet-page-label";
-      page.textContent = `${Math.floor(rowOffset / PAGE_ROWS) + 1} / ${Math.ceil(totalRows / PAGE_ROWS)}`;
-      pager.append(previous, page, next);
-      sheetTabsElement.append(pager);
+    viewport.replaceChildren(table);
+    excelMetaElement.textContent = `${workbook.SheetNames.length} 个工作表 · ${sheetName} · 第 ${rowOffset + 1}–${lastRow + 1} 行 · ${columnName(columnOffset)}–${columnName(lastColumn)} 列 · 共 ${e.r - s.r + 1} 行 ${e.c - s.c + 1} 列`;
+    pages.replaceChildren();
+    if (e.r - s.r >= PAGE_ROWS) pages.append(pager("段", s.r, e.r, rowOffset, PAGE_ROWS, row => changePage(row, columnOffset)));
+    if (e.c - s.c >= PAGE_COLUMNS) pages.append(pager("组列", s.c, e.c, columnOffset, PAGE_COLUMNS, col => changePage(rowOffset, col)));
+  }
+
+  function locate({ sheet, cell }: HandlerLocator): boolean {
+    if (!grid || !workbook || !sheet || !workbook.SheetNames.includes(sheet) || !cell || !/^[A-Z]{1,3}[1-9]\d{0,6}$/.test(cell)) return false;
+    const { r, c } = utils.decode_cell(cell);
+    const { s, e } = bounds(sheet);
+    if (r < s.r || r > e.r || c < s.c || c > e.c) return false;
+    const row = s.r + Math.floor((r - s.r) / PAGE_ROWS) * PAGE_ROWS;
+    const column = s.c + Math.floor((c - s.c) / PAGE_COLUMNS) * PAGE_COLUMNS;
+    if (sheetName !== sheet || row !== rowOffset || column !== columnOffset) {
+      sheetName = sheet;
+      rowOffset = row;
+      columnOffset = column;
+      render();
     }
-  };
+    selected = { sheet, cell };
+    return grid.reveal(cell);
+  }
+
+  function mount(): void {
+    if (!workbook || grid) return;
+    const controls = document.createElement("div");
+    controls.className = "grid-search";
+    const input = document.createElement("input");
+    input.type = "search";
+    input.id = "xlsxSearchInput";
+    input.className = "csv-search";
+    input.placeholder = "查找所有工作表";
+    input.setAttribute("aria-label", input.placeholder);
+    const status = document.createElement("span");
+    status.id = "xlsxSearchStatus";
+    status.className = "csv-search-status";
+    controls.append(input, status);
+    toolbar.replaceChildren(controls, pages);
+    viewport.before(toolbar);
+    grid = mountGrid({
+      viewport, input, status, bridge, find, locate,
+      select: address => { selected = address; },
+      edit: ({ sheet, cell }, text) => {
+        const data = workbook!.Sheets[sheet];
+        data[cell] = { t: "s", v: text };
+        data["!ref"] ??= cell;
+        revision++;
+        if (!dirty) {
+          dirty = true;
+          bridge.markDirty();
+        }
+      },
+    });
+    showView("xlsx");
+    render();
+    viewport.scrollTop = scrollTop;
+    viewport.scrollLeft = scrollLeft;
+    bridge.status("表格编辑", dirty ? "已修改 · 未保存" : `${workbook.SheetNames.length} 个工作表`);
+    bridge.refreshCursor();
+  }
+
+  function suspend(): void {
+    if (!grid) return;
+    scrollTop = viewport.scrollTop;
+    scrollLeft = viewport.scrollLeft;
+    grid.unmount();
+    grid = null;
+    toolbar.remove();
+    toolbar.replaceChildren();
+    pages.replaceChildren();
+    sheetTabsElement.replaceChildren();
+    excelMetaElement.textContent = "";
+  }
 
   return {
     id: "xlsx",
-    capabilities,
-    async open(context: HandlerContext): Promise<void> {
-      const node = context.node;
-      bridge = context.bridge;
+    capabilities: { editable: true, searchable: true, replaceable: false, annotatable: true, spreadsheet: true },
+    async open({ node, bridge: handlerBridge }) {
+      bridge = handlerBridge;
       disposed = false;
-      const bytes = await readFileBytes(node.path);
+      const [bytes, xlsx] = await Promise.all([readFileBytes(node.path), import("xlsx")]);
       if (disposed) return;
-      xlsxModule ??= await import("xlsx");
-      const parsed = xlsxModule.read(bytes, { type: "array", cellStyles: true });
-      if (disposed) return;
-      workbook = parsed;
-      sheetName = parsed.SheetNames[0] || "Sheet1";
-      sheetCache.clear();
-      matrix = matrixOf(sheetName);
-      rowOffset = 0;
+      utils = xlsx.utils;
+      workbook = xlsx.read(bytes, { type: "array", cellStyles: true });
+      sheetName = workbook.SheetNames[0];
+      if (!sheetName || !workbook.Sheets[sheetName]) throw new Error("工作簿中没有可读取的工作表");
+      const { s } = bounds(sheetName);
+      rowOffset = s.r;
+      columnOffset = s.c;
+      scrollLeft = scrollTop = 0;
       selected = null;
       dirty = false;
-      session = { path: node.path, size: node.size, modifiedTime: node.modifiedTime };
+      session = { path: node.path, size: bytes.length, modifiedTime: node.modifiedTime };
       node.size = bytes.length;
-      render();
-      context.bridge.status("表格编辑", `${parsed.SheetNames.length} 个工作表`);
-      showView("xlsx");
+      mount();
     },
-    isDirty(): boolean {
-      return dirty;
+    suspend,
+    resume(node) {
+      if (!session) return;
+      session.path = node.path;
+      mount();
     },
+    isDirty: () => dirty,
     async save(): Promise<FileMetadata | null> {
-      if (!workbook || !xlsxModule || !session) return null;
-      const output = xlsxModule.write(workbook, { bookType: "xlsx", type: "array" }) as ArrayBuffer;
-      const bytes = Array.from(new Uint8Array(output));
+      const xlsx = await import("xlsx");
+      if (!workbook || !session) return null;
+      const saving = session;
+      const savedRevision = revision;
+      const output = xlsx.write(workbook, { bookType: "xlsx", type: "array" }) as ArrayBuffer;
       const metadata = await invoke<FileMetadata>("save_binary_file", {
         path: session.path,
-        bytes,
+        bytes: Array.from(new Uint8Array(output)),
         expectedSize: session.size,
         expectedModifiedTime: session.modifiedTime,
       });
-      session = { ...session, size: metadata.size, modifiedTime: metadata.modifiedTime };
-      dirty = false;
+      if (session !== saving) return metadata;
+      session.size = metadata.size;
+      session.modifiedTime = metadata.modifiedTime;
+      dirty = revision !== savedRevision;
+      if (grid) bridge.status("表格编辑", dirty ? "已修改 · 未保存" : `${workbook.SheetNames.length} 个工作表`);
       return metadata;
     },
-    cursorLabel(): string | null {
-      return selected ? `${selected.sheet}!${selected.cell}` : "未选中单元格";
-    },
+    cursorLabel: () => selected ? `${selected.sheet}!${selected.cell}` : "未选中单元格",
     annotationTarget() {
-      if (!workbook || !selected) return null;
-      return { scope: "cell" as const, scopeHint: `单元格 ${selected.sheet}!${selected.cell}`, locator: { ...selected } };
+      if (!selected) return null;
+      return { scope: "cell", scopeHint: `单元格 ${selected.sheet}!${selected.cell}`, locator: { ...selected } };
     },
-    locate(locator: HandlerLocator): boolean {
-      if (!workbook || !locator.sheet || !locator.cell) return false;
-      if (locator.sheet !== sheetName) {
-        sheetName = locator.sheet;
-        matrix = matrixOf(sheetName);
-      }
-      goToCell(locator.cell);
-      selected = { sheet: locator.sheet, cell: locator.cell };
-      render();
-      window.setTimeout(() => {
-        const cell = document.querySelector<HTMLElement>(`[data-sheet="${CSS.escape(locator.sheet || "")}"][data-cell="${CSS.escape(locator.cell || "")}"]`);
-        cell?.scrollIntoView({ block: "center", inline: "center" });
-        cell?.focus();
-      }, 0);
-      return true;
-    },
-    refreshMarkers(): void {
-      if (!workbook) return;
-      // 原地更新角标，重建表格会打断正在编辑的单元格。
-      for (const td of Array.from(excelTableWrapElement.querySelectorAll<HTMLElement>("td[data-cell]"))) {
-        const cell = td.dataset.cell || "";
-        const count = cellAnnotations(sheetName, cell).length;
-        if (count > 0) td.dataset.noteLabel = count > 1 ? `●${count}` : "●";
-        else delete td.dataset.noteLabel;
-      }
-    },
-    dispose(): void {
+    locate,
+    refreshMarkers: () => grid?.refreshMarkers(),
+    focusSearch: () => grid?.focusSearch() ?? false,
+    dispose() {
       disposed = true;
+      suspend();
       workbook = null;
-      sheetName = "";
-      matrix = [];
-      sheetCache.clear();
-      rowOffset = 0;
       selected = null;
       session = null;
       dirty = false;
-      sheetTabsElement.innerHTML = "";
-      excelTableWrapElement.replaceChildren();
     },
   };
 }

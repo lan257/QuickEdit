@@ -1,0 +1,23 @@
+.markdown-preview a[data-md-href] {
+  color: var(--accent-strong);
+  text-decoration: underline;
+  text-underline-offset: 0.18em;
+  overflow-wrap: anywhere;
+}
+
+.markdown-preview a[data-md-href]:hover { text-decoration-thickness: 2px; }
+.markdown-preview a[data-md-href]:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.markdown-preview :is(h1, h2, h3, h4, h5, h6)[id] { scroll-margin-top: 16px; }
+
+.markdown-preview img[data-md-src] {
+  max-width: 100%;
+  height: auto;
+  vertical-align: middle;
+  border-radius: 5px;
+}
+
+.markdown-preview img.md-image-placeholder {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  color: var(--muted);
+}

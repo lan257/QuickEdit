@@ -1,0 +1,101 @@
+#terminalPanel {
+  color-scheme: dark;
+  container: terminal / inline-size;
+  max-height: 75vh;
+  color: var(--term-text);
+  --term-muted: #a2aec4;
+  --term-highlight: #a9baff;
+  --term-active: #2a3452;
+  --term-hover: #303b4d;
+}
+#terminalPanel .terminal-resize-handle::after {
+  content: "";
+  display: block;
+  width: 40px;
+  margin: 3px auto;
+  height: 2px;
+  border-radius: 2px;
+  background: #4d586e;
+}
+#terminalPanel .terminal-resize-handle:hover::after { background: var(--term-highlight); }
+#terminalPanel .terminal-head { gap: 10px; padding: 6px 10px 6px 14px; }
+#terminalPanel svg {
+  display: block;
+  flex: none;
+  width: 15px;
+  height: 15px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  pointer-events: none;
+}
+#terminalPanel .terminal-symbol { color: var(--term-highlight); width: 18px; height: 18px; }
+#terminalPanel .terminal-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
+#terminalPanel .terminal-status { flex: none; display: flex; gap: 6px; align-items: center; font-size: 11px; }
+#terminalPanel .terminal-status::before, #terminalPanel .terminal-list-item::before {
+  content: "";
+  flex: none;
+  width: 6px;
+  height: 6px;
+  background: #75819a;
+  border-radius: 50%;
+}
+#terminalPanel [data-state="running"]::before { background: #64d6a6; }
+#terminalPanel [data-state="pending"]::before { background: #edbb73; }
+#terminalPanel [data-state="failed"]::before { background: #f38891; }
+#terminalPanel .terminal-shell-picker { position: relative; flex: none; }
+#terminalPanel .terminal-shell-picker svg { position: absolute; right: 7px; top: 6px; color: #8594b0; }
+#terminalPanel .terminal-shell { appearance: none; height: 27px; padding: 0 26px 0 9px; cursor: pointer; font-size: 12px; border-color: #394457; }
+#terminalPanel .terminal-actions { align-items: center; gap: 3px; }
+#terminalPanel .terminal-btn, #terminalPanel .terminal-list-item-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  border: none;
+  background: transparent;
+  color: #c4cee1;
+  border-radius: 6px;
+  width: auto;
+  height: 27px;
+  padding: 0 7px;
+  white-space: nowrap;
+  font-size: 11px;
+}
+#terminalPanel #terminalListToggle[aria-expanded="true"] { background: var(--term-active); color: var(--term-highlight); }
+#terminalPanel :is(.terminal-btn, #terminalListToggle, .terminal-shell):enabled:hover { background: var(--term-hover); color: #f5f7ff; }
+#terminalPanel :is(.terminal-list-item-close, #terminalEndButton):enabled:hover { color: #ff9ba7; background: #482e39; }
+#terminalPanel :is(button, select):disabled { cursor: default; opacity: .48; }
+#terminalPanel :is(button, select):focus-visible { outline: 2px solid var(--term-highlight); outline-offset: -2px; }
+#terminalPanel .terminal-layout { grid-template-columns: minmax(0, 1fr) clamp(164px, 20%, 224px); }
+#terminalPanel.list-collapsed .terminal-layout { grid-template-columns: minmax(0, 1fr); }
+#terminalPanel .terminal-list { padding: 6px; scrollbar-color: #45536a transparent; }
+#terminalPanel .terminal-list-item { gap: 6px; padding: 2px 4px 2px 9px; margin-bottom: 3px; border-radius: 6px; }
+#terminalPanel .terminal-list-item-main { background: transparent; border: 0; color: inherit; padding: 3px; text-align: left; border-radius: 4px; }
+#terminalPanel .terminal-list-item-title { font-size: 12px; }
+#terminalPanel .terminal-list-item-scope { margin-top: 1px; font-size: 10px; }
+#terminalPanel .terminal-list-item-close { color: var(--term-muted); width: 23px; height: 23px; }
+#terminalPanel .terminal-host { padding: 8px 5px 6px 14px; }
+/* xterm 6 的屏幕和自绘滑块均位于 .xterm-scrollable-element，空的 viewport 仍带原生滚动条。 */
+#terminalPanel .xterm .xterm-viewport, #terminalPanel .xterm .xterm-helper-textarea { overflow: hidden; scrollbar-width: none; }
+#terminalPanel ::-webkit-scrollbar-button, #terminalPanel .xterm .scrollbar > .scra { display: none; width: 0; height: 0; }
+#terminalPanel .xterm .scrollbar > .slider { border-radius: 6px; }
+@container terminal (max-width: 690px) {
+  #terminalPanel .terminal-head { gap: 6px; padding-inline: 8px; }
+  #terminalPanel .terminal-btn span:not(#terminalSessionCount) { display: none; }
+  #terminalPanel .terminal-status { font-size: 10px; }
+  #terminalPanel .terminal-host { padding-left: 8px; }
+}
+@container terminal (max-width: 500px) {
+  #terminalPanel .terminal-symbol, #terminalPanel .terminal-status[data-state="running"] { display: none; }
+  #terminalPanel .terminal-layout { grid-template-columns: minmax(0, 1fr); position: relative; }
+  #terminalPanel .terminal-list-panel { position: absolute; inset: 0 0 0 auto; width: min(210px, 80%); z-index: 5; box-shadow: -6px 0 14px #0003; }
+  #terminalPanel .terminal-btn { padding-inline: 5px; }
+}
+@container terminal (max-width: 395px) {
+  #terminalPanel .terminal-head { flex-wrap: wrap; }
+  #terminalPanel .terminal-actions { margin-left: auto; }
+  #terminalPanel .terminal-title { min-width: 60px; }
+}

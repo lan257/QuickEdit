@@ -1,0 +1,11 @@
+.grid-search, .csv-controls { display: flex; flex: 0 1 auto; align-items: center; gap: 5px; min-width: 0; }
+.grid-search .csv-search, .csv-controls .csv-search { min-width: 90px; width: 160px; }
+.grid-search .csv-search-status, .csv-controls .csv-search-status { min-width: 0; white-space: nowrap; }
+.grid-button { flex: none; height: 26px; min-width: 26px; padding: 0 6px; border: 1px solid var(--line); border-radius: 6px; color: var(--text); background: var(--surface); white-space: nowrap; font-size: 11px; }
+.grid-button:enabled:hover { color: var(--accent); background: var(--accent-soft); }
+.grid-button:disabled { opacity: .4; cursor: default; }
+#excelPane .format-meta, #csvPane .format-meta { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+#excelPane td.csv-cell-match, #csvPane td.csv-cell-match { background: #fff3c4; }
+:root[data-theme="dark"] #excelPane td.csv-cell-match, :root[data-theme="dark"] #csvPane td.csv-cell-match { background: #4a3f18; }
+#excelPane td.grid-current, #csvPane td.grid-current { box-shadow: inset 0 0 0 2px #d69016; }
+#excelPane td.grid-located:not(.grid-current), #csvPane td.grid-located:not(.grid-current) { box-shadow: inset 0 0 0 2px var(--accent); }

@@ -1,0 +1,17 @@
+.reorder-handle { cursor: grab; touch-action: none; user-select: none; }
+.tree-icon.reorder-handle:hover { outline: 1px solid var(--accent); outline-offset: 1px; }
+.reorder-source > :is(.collection-line,.collection-heading) { background-color: var(--accent-soft); }
+.reorder-source .reorder-handle { cursor: grabbing; }
+:is(.collection-item,.color-section)[data-reorder-edge] { position: relative; }
+:is(.collection-item,.color-section)[data-reorder-edge]::after {
+  content: "";
+  position: absolute;
+  z-index: 2;
+  inset-inline: 3px;
+  height: 2px;
+  border-radius: 2px;
+  background-color: var(--accent);
+  pointer-events: none;
+}
+[data-reorder-edge="before"]::after { top: 0; }
+[data-reorder-edge="after"]::after { bottom: 0; }

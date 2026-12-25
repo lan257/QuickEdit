@@ -1,0 +1,9 @@
+.csv-toolbar { flex-wrap: wrap; height: auto; min-height: 42px; gap: 5px; padding-block: 6px; }
+.csv-viewport { overflow-anchor: none; }
+.csv-viewport .csv-table { display: block; min-width: 100%; border-spacing: 0; }
+.csv-table .csv-head, .csv-table .csv-body { display: block; }
+.csv-table .csv-row, .csv-table .csv-head tr { display: flex; height: 30px; }
+.csv-table .csv-corner, .csv-table .csv-row-number { position: sticky; left: 0; z-index: 1; width: 64px; min-width: 64px; margin-right: var(--csv-offset); background: #f8f9fb; font-weight: 600; }
+:root[data-theme="dark"] .csv-table .csv-corner { background: #262b35; }
+.csv-table .csv-cell { display: block; position: relative; line-height: 29px; white-space: pre; }
+.csv-table .csv-cell[data-note-label]::after { content: attr(data-note-label); position: absolute; right: 3px; top: 1px; color: #d99a00; font-size: 9px; line-height: 1.2; pointer-events: none; }

@@ -7,7 +7,7 @@ export function buildAnchor(source: string, range: TextRange): TextAnchor {
   const start = Math.max(0, Math.min(range.start, source.length));
   const end = Math.max(start, Math.min(range.end, source.length));
   return {
-    quote: source.slice(start, end).slice(0, QUOTE_LIMIT),
+    quote: source.slice(start, end),
     prefix: source.slice(Math.max(0, start - CONTEXT_LENGTH), start),
     suffix: source.slice(end, end + CONTEXT_LENGTH),
   };
@@ -55,7 +55,10 @@ export interface AnchorResolution {
 export function resolveTextAnchor(source: string, locator: TextRange | null | undefined, anchor: TextAnchor | null | undefined): AnchorResolution {
   const quote = anchor?.quote || "";
   if (!quote) return { resolution: "orphaned" };
-  if (locator && quote.length <= QUOTE_LIMIT && source.slice(locator.start, locator.end) === quote) {
+  if (locator && Number.isInteger(locator.start) && Number.isInteger(locator.end) && locator.start >= 0 && locator.end <= source.length &&
+      (source.slice(locator.start, locator.end) === quote ||
+       (quote.length === QUOTE_LIMIT && locator.end - locator.start > QUOTE_LIMIT && source.startsWith(quote, locator.start) &&
+        source.startsWith(anchor?.suffix || "", locator.end)))) {
     return { resolution: "resolved", range: { start: locator.start, end: locator.end } };
   }
   const candidates = occurrencesOf(source, quote);

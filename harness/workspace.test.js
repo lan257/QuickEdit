@@ -1,0 +1,371 @@
+// Open /harness/workspace.test.html in Vite and call runWorkspaceTests().
+// Optional base64 fixtures are injected into memory. No native filesystem calls.
+import { fallbackConfig } from "/src/core/types.ts";
+import * as XLSX from "xlsx";
+
+const $ = selector => document.querySelector(selector);
+const all = selector => [...document.querySelectorAll(selector)];
+const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
+const wait = async (check, msg) => {
+  const end = performance.now() + 10000;
+  while (!check()) {
+    if (performance.now() > end) throw Error(msg);
+    await frame();
+  }
+};
+const input = (selector, text) => {
+  const field = $(selector);
+  field.value = text;
+  field.dispatchEvent(new Event("input", { bubbles: true }));
+};
+const key = (name, options = {}) => document.activeElement.dispatchEvent(new KeyboardEvent("keydown", {key: name, bubbles: true, cancelable: true, ...options}));
+const ctrl = name => key(name, { ctrlKey: true });
+const row = name => all("#tree .tree-name").find(label => label.title.endsWith(`\\${name}`));
+const path = name => `D:\\fixtures\\${name}`;
+const meta = path => ({ name: path.split("\\").pop(), path, extension: path.slice(path.lastIndexOf(".")), size: 200, modifiedTime: 100, createdTime: 100, isDirectory: false });
+const decode = value => Uint8Array.from(atob(value), ch => ch.charCodeAt(0));
+const png = decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=");
+
+window.runWorkspaceTests = async ({ workbook, docx, pdf } = {}) => {
+  const results = [];
+  const check = (ok, name) => { if (!ok) throw Error(name); results.push(name); };
+  try {
+    const data = { "memo.md": "# 主题\r\n\r\n重复内容\r\n\r\n重复**内容**测试正文\r\n\r\n[查看文本](read.txt) ![本地图](img2.png)", "read.txt": "abc abc\r\n第二段", "data.csv": "标题,内容\n编号,测试正文" };
+    const names = [...Object.keys(data), "sheet.xlsx", "img2.png", "chunk.log", "legacy.md"];
+    data["legacy.md"] = "# 示例\n\n这里的旧批注需要保留";
+    if (docx) names.push("sample.docx");
+    if (pdf) names.push("sample.pdf");
+    const bytes = {};
+    if (workbook) bytes["sheet.xlsx"] = decode(workbook);
+    else {
+      const book = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(book, { A1: { t: "s", v: "开头" }, AN1: { t: "s", v: "末列文本" }, AN1895: {t:"s",v:"末行"}, "!ref": "A1:AN1895" }, "sheet");
+      bytes["sheet.xlsx"] = new Uint8Array(XLSX.write(book, { type: "array", bookType: "xlsx" }));
+    }
+    const wide = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wide, { D8: {t: "s", v: "first"}, CV230: {t: "s", v: "wide target"}, "!ref": "D8:CV230" }, "一");
+    XLSX.utils.book_append_sheet(wide, { XFD1: {t: "s", v: "wide target"}, "!ref": "XFD1:XFD1" }, "二");
+    bytes["wide.xlsx"] = new Uint8Array(XLSX.write(wide, { type: "array", bookType: "xlsx" }));
+    names.push("wide.xlsx");
+    if (docx) bytes["sample.docx"] = decode(docx);
+    if (pdf) bytes["sample.pdf"] = decode(pdf);
+    let rejectNote = false;
+    const terminalCalls = [];
+    const project = { name: "项目资料", path: path("项目资料"), expanded: false };
+    const notes = new Map();
+    notes.set(path("legacy.md"), { version: 1, target: "legacy.md", annotations: [{id: "legacy", scope: "selection", locator: {start: 9, end: 12, quote: "旧批注"}, text: "已有批注", createdAt: "", updatedAt: ""}] });
+    const saved = [];
+    const html = await (await fetch("/index.html")).text();
+    document.body.innerHTML = new DOMParser().parseFromString(html, "text/html").body.innerHTML;
+    window.__TAURI_INTERNALS__ = {
+      metadata: { currentWindow: { label: "main" }, currentWebview: { label: "main" } },
+      transformCallback: () => 1, unregisterCallback: () => {},
+      invoke: async (command, args = {}) => {
+        const name = args.path?.split("\\").pop();
+        if (command === "load_config") return structuredClone(fallbackConfig);
+        if (command === "load_workspace") return { docsFiles: names.map(path), workspaces: [project] };
+        if (command === "get_documents_directory") return path("quickedit");
+        if (command === "terminal_spawn" || command === "terminal_kill") terminalCalls.push(command);
+        if (command === "get_file_metadata" && args.path === project.path) return {...meta(project.path), extension:"", isDirectory:true};
+        if (command === "list_directory" && args.path === project.path) return [
+          {...meta(project.path + "\\整理"), isDirectory:true, extension:""},
+          {...meta(project.path + "\\第10项.txt"), size:120, modifiedTime:900, createdTime: 100},
+          {...meta(project.path + "\\第2项.md"), size:320, modifiedTime:200, createdTime: 300},
+        ];
+        if (command === "list_directory" && args.path === project.path + "\\整理") return [meta(args.path + "\\清单.txt")];
+        if (command === "take_launch_paths") return [path("memo.md")];
+        if (command === "get_file_metadata") return meta(args.path);
+        if (command === "list_directory") return ["img10.png", "read.txt", "img2.png", "img1.png"].map(name => meta(path(name)));
+        if (command === "read_text_file" && name === "chunk.log") throw {code:"TEXT_TOO_LARGE"};
+        if (command === "read_text_chunk") return { ...meta(args.path), encoding: "utf-8", content: args.offset ? "第二块命中" : "第一块\n".repeat(200), nextOffset: args.offset ? 200 : 100 };
+        if (command === "read_text_file") return { ...meta(args.path), content: data[name], encoding: "utf-8" };
+        if (command === "read_binary_range") return (bytes[name] ?? png).slice(args.offset, args.offset + args.length).buffer;
+        if (command === "save_text_file" || command === "save_binary_file") { saved.push(args); return meta(args.path); }
+        if (command === "load_annotations" || command === "save_annotations") {
+          if (args.document && rejectNote) throw Error("模拟写入失败");
+          if (args.document) notes.set(args.targetPath, structuredClone(args.document));
+          return { path: args.targetPath + ".qnote", document: structuredClone(notes.get(args.targetPath) ?? {version: 2, target: {}, updatedAt: "", annotations: []}) };
+        }
+        if (command.includes("review")) return [];
+        return 1;
+      },
+    };
+    await import("/src/main.ts");
+    const open = async (name, selector) => {
+      row(name).click();
+      await wait(() => $(selector) && !$("#addGeneralNoteButton").disabled, `打开 ${name}`);
+      await frame();
+    };
+    const annotate = async (element, start, end, file) => {
+      const range = document.createRange();
+      range.setStart(element.firstChild, start);
+      range.setEnd(element.firstChild, end);
+      getSelection().removeAllRanges();
+      getSelection().addRange(range);
+      await wait(() => $("#annotationBubble:not(.hidden)"), `${file} 选区气泡`);
+      $("#annotationBubble").click();
+      await wait(() => $(".annotation-composer:not(.hidden)"), `${file} 输入批注`);
+      const field = $(".composer-input");
+      field.value = "验证备注";
+      $(".composer-actions .primary").click();
+      await wait(() => notes.has(path(file)), `${file} 写入侧车`);
+      await frame();
+      return notes.get(path(file)).annotations[0];
+    };
+    await wait(() => $("#markdownPreview img")?.naturalWidth, "相对路径图片解码");
+    check($("#markdownPreview img").naturalWidth === 1, "内嵌本地图片");
+    const md = await annotate($("#markdownPreview strong"), 0, 2, "memo.md");
+    check(md.locator.start === data["memo.md"].replaceAll("\r", "").indexOf("内容**"), "Markdown 重复引文定位到第二处");
+    $("#notesBtn").click();
+    $("#markdownEditButton").click();
+    $(".note-card").click();
+    check($("#markdownPreviewPane:not(.hidden) strong .is-active") && !$("#textPane:not(.hidden)"), "批注从编辑跳到浏览并高亮");
+    ctrl("f"); input("#findInput", "重复内容"); key("Enter");
+    check($("#findStatus").textContent.includes("1 / 2") && CSS.highlights.get("quickedit-find-active")?.size, "预览跨格式查找并定位");
+    key("Escape"); $("#closeNotesButton").click();
+    $("#markdownPreview a").click();
+    await wait(() => $("#textPane:not(.hidden)") && $("#docName").textContent === "read.txt", "相对文件链接");
+    check(all(".document-tab").length === 2, "点击本地链接打开新标签");
+    ctrl("h"); input("#findInput", "abc"); input("#replaceInput", "draft"); $("#replaceButton").click();
+    await frame();
+    check($(".cm-line").textContent === "draft abc", "单次替换和下一处");
+    await open("memo.md", "#markdownPreviewPane:not(.hidden)");
+    check($("#markdownPreview strong .md-annotation-hl"), "切换后恢复批注");
+    await open("read.txt", "#textPane:not(.hidden)");
+    check($(".cm-line").textContent === "draft abc" && $(".current .tab-label").textContent.startsWith("●"), "切换保留未保存文字");
+    ctrl("s"); await frame();
+    check(saved[0]?.content === "draft abc\r\n第二段", "保存保留 CRLF");
+    key("Escape");
+    ctrl("f"); input("#findInput", "第二段"); key("Enter"); key("Escape");
+    key("m", { ctrlKey: true, altKey: true, code: "KeyM" });
+    await wait(() => $(".annotation-composer:not(.hidden)"), "纯文本选段");
+    rejectNote = true;
+    $(".composer-input").value = "保留草稿";
+    $(".composer-actions .primary").click(); await frame();
+    check($(".annotation-composer:not(.hidden)") && $(".composer-input").value === "保留草稿" && !$(".note-card"), "侧车写入失败时保留输入并撤销临时标记");
+    rejectNote = false;
+    $(".composer-actions .primary").click(); await frame();
+    const plain = notes.get(path("read.txt"))?.annotations;
+    check(plain?.length === 1 && plain[0].anchor.quote === "第二段" && plain[0].locator.start === 10, "纯文本 CRLF 锚点及重试去重");
+    ctrl("Tab"); await frame(); check($("#docName").textContent === "memo.md", "Ctrl+Tab 循环切换");
+    await open("read.txt", "#textPane:not(.hidden)");
+    $("#notesBtn").click(); $(".note-card").click();
+    check($(".cm-annotation-active")?.textContent === "第二段", "纯文本切换后可按文段跳转"); $("#closeNotesButton").click();
+    const context = el => el.dispatchEvent(new MouseEvent("contextmenu", {bubbles:true,cancelable:true,clientX:innerWidth-1,clientY:innerHeight-1}));
+    const pick = text => all("#menu button").find(el => el.textContent.endsWith(text)).click();
+    const sort = text => { $("#treeSortButton").click(); pick(text); };
+    const entries = group => all(`[data-group="${group}"] > .collection-list > .collection-item > .collection-line > .collection-open`);
+    const pinned = name => entries(name === project.name ? "workspace" : "file").find(el => el.title === path(name));
+    const pin = name => { context(row(name)); pick(pinned(name) ? "取消置顶" : name === project.name ? "置顶工作区" : "置顶文件"); };
+    const mark = (entry, color) => { context(entry); $(`#menu .color-swatch[data-color="${color}"]`).click(); key("Escape"); };
+    $("#pinDefault").click();
+    for (const name of ["read.txt", "memo.md", project.name]) {
+      if (pinned(name)) pin(name);
+    }
+    const order = () => all("#tree .tree-name").map(el => el.textContent).join("|");
+    mark(row("read.txt"), "clear"); mark(row("data.csv"), "clear");
+    for (const sub of entries("workspace")) { if (sub.title.endsWith("\\整理")) { context(sub); pick("取消置顶"); } }
+    const before = order();
+    const originalCount = $("#fileCount").textContent;
+    pin("read.txt");
+    check(before === order() && pinned("read.txt") && localStorage.getItem("quickedit.pinned-files").includes("read.txt"), "独立文件置顶不改变目录顺序");
+    check($("#docMeta").textContent === path("read.txt") && $(".statusbar #statusFile").textContent === ".txt · 200 B", "标题只保留路径，文件格式与大小移至状态栏");
+    check(!$("#textPane .editor-toolbar") && $(".statusbar #editorEncoding").textContent === "UTF-8", "删除文本工具栏，状态栏显示实际编码");
+    context(row(project.name)); pick("置顶工作区");
+    check($("#collections > details").dataset.group === "file" && !$("#pinDefault svg, .collection-heading svg, .collection-grip"), "文件排在文件夹前，删除图钉和独立手柄");
+    check(before === order() && entries("workspace")[0].title === project.path && $("#collections").getBoundingClientRect().bottom <= $("#tree").getBoundingClientRect().top, "工作区和文件分开置顶在文档上方");
+    check(!$(".tree-action.pin") && !all("#tree button").some(el=>el.textContent.includes("置顶")), "移除行内置顶按钮");
+    check($("#fileCount").textContent === originalCount && entries("workspace").length === 1 && entries("file").length === 1, "快捷入口单独计数");
+    input("#treeSearchInput", "READ.TXT");
+    check(pinned("read.txt") && !pinned(project.name) && row("read.txt"), "过滤同时作用于置顶和文件树");
+    input("#treeSearchInput", "");
+    const child = (group, name) => all(`[data-group="${group}"] .collection-children .collection-open`).find(el=>el.title.endsWith("\\"+name));
+    pinned(project.name).click(); await wait(() => child("workspace", "第2项.md"), "置顶工作区原地展开");
+    check(!row("第2项.md") && $("#docName").textContent === "read.txt" && $("#fileCount").textContent === originalCount, "展开不跳转、不切换文档、不改变计数");
+    child("workspace", "整理").click(); await wait(() => child("workspace", "清单.txt"), "原地展开子目录");
+    check(child("workspace", "清单.txt") && !row("清单.txt"), "置顶工作区多层展开");
+    const subPin = () => entries("workspace").find(el => el.title.endsWith("\\整理"));
+    context(child("workspace", "整理")); pick("置顶文件夹");
+    check(entries("workspace").length === 2 && subPin().getAttribute("aria-expanded") === "false" && child("workspace", "清单.txt"), "子目录可另行置顶，展开状态独立");
+    pin(project.name);
+    check(subPin() && !pinned(project.name), "取消父目录置顶保留子目录");
+    pin(project.name); pinned(project.name).click(); await wait(()=>child("workspace", "整理"), "重新展开置顶工作区");
+    child("workspace", "整理").click(); await wait(()=>child("workspace", "清单.txt"), "重新展开目录");
+    context(subPin()); pick("取消置顶");
+    check(!subPin() && pinned(project.name), "取消子目录置顶保留父目录");
+    mark(child("workspace", "整理"), "clear"); mark(child("workspace", "整理"), "blue"); mark(row("read.txt"), "blue");
+    check(!$(".color-section") && pinned("read.txt") && row("read.txt").parentElement.querySelector(".collection-dot"), "默认模式仅显示手动置顶，标记不丢失");
+    $("#pinByColor").click();
+    check(entries("blue").length === 2 && !pinned("read.txt") && !pinned(project.name) && !$("#collections [data-group=workspace]"), "颜色模式只列标色项目，与手动置顶无关");
+    const folderShortcut = () => entries("blue").find(el => el.title.endsWith("\\整理"));
+    if (folderShortcut().getAttribute("aria-expanded") !== "true") folderShortcut().click();
+    await wait(() => child("blue", "清单.txt"), "分组目录原地展开");
+    $("#pinDefault").click();
+    check(child("workspace", "清单.txt") && !child("blue", "清单.txt"), "默认置顶目录保留展开状态");
+    pinned(project.name).click();
+    $("#pinByColor").click();
+    check(!child("workspace", "清单.txt") && child("blue", "清单.txt"), "置顶展开状态与颜色分组互相独立");
+    context(row("read.txt"));
+    $(".color-swatch[data-color=purple]").click();
+    check(entries("blue").length===2 && entries("purple").some(el=>el.title===path("read.txt")) && all('#menu:not(.hidden) [aria-pressed=true]').length === 2, "同一文件同时属于蓝紫两组，选择器保持开启");
+    $(".color-swatch[data-color=green]").click();
+    $(".color-swatch[data-color=purple]").click();
+    check(entries("blue").length === 2 && entries("green").length && !entries("purple").length && row("read.txt").parentElement.querySelectorAll(".collection-dot").length===2, "连续勾选多色并单独取消其中一色");
+    key("Escape");
+    mark(row("read.txt"), "clear");
+    check(!row("read.txt").parentElement.querySelector(".collection-dot") && !entries("purple").length && localStorage.getItem("quickedit.pinned-files").includes("read.txt"), "清除标记不取消置顶");
+    mark(row("read.txt"), "blue");
+    check($("[data-group=blue] .tree-icon.reorder-handle") && !$(".collection-grip"), "文件类型图标直接用于拖动");
+    entries("blue")[0].focus(); key("ArrowDown");
+    check(entries("blue")[0].title === path("read.txt") && JSON.parse(localStorage.getItem("quickedit.color-groups")).blue[0].path===path("read.txt"), "分组键盘手动排序及持久化");
+    mark(row("data.csv"), "orange");
+    const colorOrder = () => all(".color-section").map(el=>el.dataset.group);
+    const previous = colorOrder();
+    $(".color-section > summary").focus(); key("ArrowDown");
+    check(colorOrder()[1] === previous[0] && !$(".color-section .collection-heading-text") && document.activeElement.closest(".color-section").dataset.group === previous[0], "无组名，方向键重排颜色组并保留焦点");
+    const currentOrder = colorOrder().join();
+    $("#pinDefault").click();
+    check(!$(".color-section") && pinned("read.txt") && pinned(project.name), "切换回手动置顶列表");
+    $("#pinByColor").click();
+    check(currentOrder === colorOrder().join() && entries("blue")[0].title === path("read.txt") && JSON.parse(localStorage.getItem("quickedit.collection-settings")).byColor, "颜色顺序、组内顺序、模式持久化");
+    $("#pinDefault").click();
+    row(project.name).click(); await wait(()=>row("第2项.md"),"展开原工作区");
+    check(!$("#editorEncoding").textContent, "切换目录清空编码");
+    check($("#docName").textContent === project.name && !$("#statusFile").textContent && !child("workspace", "第2项.md"), "原树独立展开且清空文件大小");
+    const first = (a,b) => order().indexOf(a) < order().indexOf(b);
+    sort("名称"); sort("名称升序"); check(first("第2项", "第10项"), "名称按数字自然排序");
+    sort("修改时间"); check(first("第10项", "第2项"), "默认最近修改优先");
+    sort("创建时间"); check(first("第2项", "第10项"), "按创建时间排序");
+    sort("类型"); check(first("第2项", "第10项"), "按扩展名排序");
+    sort("大小"); check(first("第2项", "第10项"), "默认大文件优先");
+    sort("从小到大");
+    const prefs = () => JSON.parse(localStorage.getItem("quickedit.treeSort"));
+    if (!prefs().foldersFirst) sort("文件夹优先");
+    check(first("整理", "第10项") && first("第10项", "第2项") && prefs().field === "size" && !prefs().descending, "升序和文件夹优先可独立设置并记忆");
+    $("#pinByColor").click();
+    check(entries("blue")[0].title === path("read.txt") && entries("blue")[1] === folderShortcut(), "文件夹优先和目录排序不影响同色混排");
+    $("#pinDefault").click();
+    pinned("read.txt").click(); await frame();
+    check($("#docName").textContent === "read.txt" && all(".document-tab").length === 2, "置顶文件复用原标签");
+    context(pinned("read.txt")); pick("取消置顶");
+    check(!pinned("read.txt") && row("read.txt"), "取消置顶不移除原文件");
+    await open("img2.png", "#imagePane:not(.hidden)");
+    key("ArrowRight"); await wait(() => $("#docName").textContent === "img10.png" && $("#imagePane:not(.hidden)"), "右键切图");
+    $("#imagePrevious").click(); await wait(() => $("#docName").textContent === "img2.png" && $("#imagePane:not(.hidden)"), "上一张");
+    check(!row("img10.png") && all(".document-tab").length === 3, "无工作区自然排序切图且复用标签");
+    ctrl("w"); await frame(); check(all(".document-tab").length === 2 && row("img2.png"), "关闭标签保留文件引用");
+    if (pdf) {
+      await open("sample.pdf", "#pdfPane:not(.hidden) canvas");
+      ctrl("f"); input("#findInput", "needle"); key("Enter", {shiftKey:true});
+      await wait(() => $(".pdf-find-layer span"), "PDF 高亮");
+      check($(".pdf-find-page")?.dataset.page === "2" && $("#findStatus").textContent.includes("2 / 2"), "PDF 文字查找跳到末页");
+      key("Escape"); check(!$(".pdf-find-layer"), "退出查找时清除 PDF 高亮");
+    }
+    if (docx) {
+      await open("sample.docx", "#docxContent p");
+      const item = await annotate($("#docxContent strong"), 0, 2, "sample.docx");
+      $("#notesBtn").click(); $(".note-card").click();
+      check(item.anchor.quote === "测试" && $("#docxContent .is-active"), "DOCX 选段批注和跳转");
+      ctrl("f"); input("#findInput", "重复内容"); key("Enter", {shiftKey:true});
+      check($("#findStatus").textContent.includes("2 / 2"), "DOCX 反向查找"); key("Escape"); $("#closeNotesButton").click();
+    }
+    await open("data.csv", "#csvViewport td[data-cell=B2]");
+    ctrl("f"); check(document.activeElement.id === "csvSearchInput", "CSV 查找入口"); key("Escape");
+    const csv = await annotate($("#csvViewport td[data-cell=B2]"), 1, 3, "data.csv");
+    $("#notesBtn").click(); $(".note-card").click();
+    check(csv.locator.cell === "B2" && getSelection().toString() === "试正", "CSV 单元格选段跳转"); $("#closeNotesButton").click();
+    await open("legacy.md", "#markdownPreviewPane:not(.hidden)");
+    check($("#markdownPreview .md-annotation-hl")?.textContent === "旧批注" && notes.get(path("legacy.md")).version === 1, "V1 旧批注只读解析、无自动回写");
+    await open("chunk.log", "#textPane:not(.hidden)");
+    ctrl("h"); input("#findInput", "第二块");
+    check($("#replaceInput").disabled && $("#findStatus").textContent.includes("仅查找已加载"), "分块只读查找范围提示和禁用替换");
+    $(".large-text-more").click(); await frame();
+    check($("#findStatus").textContent.includes("1 个匹配") && $("#findStatus").textContent.includes("已全部加载"), "追加内容后自动刷新查找");
+    key("Escape");
+    await open("sheet.xlsx", "#excelTableWrap td[data-cell=AN1]");
+    check(all("#excelTableWrap thead th").length === 41 && $("#excelMeta").textContent.includes("1895"), "工作表 1895 行、40 列");
+    const last = $("#excelTableWrap td[data-cell=AN1]");
+    last.scrollIntoView({inline:"center"}); await frame();
+    check(last.getBoundingClientRect().right <= $("#excelTableWrap").getBoundingClientRect().right + 1, "AN 列横向滚动可见");
+    last.textContent = "验证末列样例"; last.dispatchEvent(new Event("input", {bubbles:true}));
+    const xlsx = await annotate(last, 2, 4, "sheet.xlsx");
+    const page = $(".sheet-pager input"); page.value = "10"; page.dispatchEvent(new Event("change"));
+    check($("#excelTableWrap td[data-cell=AN1895]"), "末页末列可达");
+    ctrl("f"); input("#xlsxSearchInput", "验证末列");
+    check($("#excelTableWrap .grid-current")?.dataset.cell === "AN1", "跨页查找刚编辑的单元格"); key("Escape");
+    await open("read.txt", "#textPane:not(.hidden)"); await open("sheet.xlsx", "#excelTableWrap td[data-cell=AN1]");
+    $("#notesBtn").click(); $(".note-card").click();
+    check(xlsx.locator.cell === "AN1" && getSelection().toString() === "末列", "XLSX 未保存草稿和选区恢复");
+    check(saved.length === 1, "批注与表格测试未触发源文件保存");
+    $("#closeNotesButton").click();
+    await open("wide.xlsx", "#excelTableWrap td[data-cell=D8]");
+    check(!$("#excelTableWrap td[data-cell=A1]") && all(".sheet-pager").length === 2, "非 A1 起点保留行列号和双向分页");
+    ctrl("f"); input("#xlsxSearchInput", "wide target");
+    check($("#excelTableWrap .grid-current")?.dataset.cell === "CV230", "查找跨越列组和行页");
+    key("Enter");
+    check($("#excelTableWrap .grid-current")?.dataset.cell === "XFD1" && document.activeElement.id === "xlsxSearchInput", "跨工作表查找到 XFD 且焦点不丢失");
+    key("F3", {shiftKey:true});
+    check($("#excelTableWrap .grid-current")?.dataset.cell === "CV230", "Shift+F3 返回上一工作表");
+    const tab = name => all(".document-tab").find(el => el.title === path(name));
+    const count = all(".document-tab").length;
+    const strip = $("#documentTabs");
+    check(parseFloat(getComputedStyle($(".current .tab-label")).fontSize) >= 13 && $(".current .tab-extension").textContent === ".xlsx" && getComputedStyle(strip).scrollbarWidth === "none", "标签放大字号且保留扩展名");
+    check(strip.scrollWidth <= strip.clientWidth || $(".document-tabbar.overflowing") && $(".tab-scroll").clientWidth > 0, "标签溢出时显示滚动箭头");
+    const tabSpace = $(".content").getBoundingClientRect().top - $(".topbar").getBoundingClientRect().bottom;
+    check(tabSpace <= 32 && all(".document-tab, .document-tabbar.overflowing .tab-scroll").every(el => el.offsetHeight === 26), "紧凑标签栏含留白最多占 32px，溢出箭头与标签等高");
+    check(all(".tab-close").every(el => el.offsetWidth >= 20 && el.offsetHeight >= 20) && all(".tab-label").every(el => el.scrollHeight <= el.clientHeight), "关闭按钮保留点击区域且标签文字无纵向裁切");
+    context(tab("memo.md"));
+    const rect = $("#menu").getBoundingClientRect();
+    check(rect.right <= innerWidth && rect.bottom <= innerHeight && $("#menu button:nth-child(3)").disabled, "菜单边界和首标签禁用关闭左侧");
+    pick("置顶文件"); check(pinned("memo.md") && $("#docName").textContent === "wide.xlsx", "右键后台标签不打断当前编辑");
+    const confirm = window.confirm;
+    let prompted = 0;
+    window.confirm = () => { prompted++; return false; };
+    try { context(tab("read.txt")); pick("关闭其他标签"); } finally { window.confirm = confirm; }
+    check(prompted === 1 && all(".document-tab").length === count, "批量关闭遇到未保存时取消整批操作");
+    context(tab("sheet.xlsx")); pick("关闭右侧标签");
+    await wait(() => $("#excelTableWrap td[data-cell=AN1]"), "关闭后恢复相邻草稿");
+    check(!tab("wide.xlsx") && $("#excelTableWrap td[data-cell=AN1]").textContent.includes("验证末列"), "关闭右侧后恢复未保存表格");
+    context(tab("sheet.xlsx")); pick("关闭已保存标签");
+    check(all(".document-tab").length === 1 && tab("sheet.xlsx") && row("memo.md"), "关闭已保存标签保留草稿和文件树");
+    await open("memo.md", "#markdownPreviewPane:not(.hidden)");
+    key("F1");
+    const article = $("#helpContent");
+    $(".help-toc button:last-child").click(); await frame();
+    check(article.scrollTop > 0 && article.lastElementChild.getBoundingClientRect().bottom <= article.getBoundingClientRect().bottom + 1 && article.getBoundingClientRect().bottom <= innerHeight, "帮助目录可达末行且窗口不裁切");
+    key("Escape"); check($("#helpOverlay.hidden") && $("#docName").textContent === "memo.md", "按 Esc 关闭帮助并回到文档");
+    $("#logoButton").click(); pick("设置");
+    check(!$("#generalSettings").hidden && $("#runnerSettings").hidden && $("#settingsSave").getBoundingClientRect().bottom <= innerHeight, "设置常用项优先，操作按钮在窗口内");
+    const theme = document.documentElement.dataset.theme;
+    $(theme === "dark" ? "#themeLightButton" : "#themeDarkButton").click();
+    check(document.documentElement.dataset.theme !== theme, "设置主题即时预览");
+    $("#textTab").click(); input("#maxTextSizeInput", "1.5"); $("#windowsTab").click(); $("#settingsSave").click();
+    check(document.activeElement === $("#maxTextSizeInput") && !$("#textSettings").hidden, "错误配置定位到文本分类和字段");
+    input("#maxTextSizeInput", "5"); input("#runnersInput", "{"); $("#settingsSave").click();
+    check(document.activeElement === $("#runnersInput") && !$("#runnerSettings").hidden, "错误运行器配置自动定位");
+    $("#settingsCancel").click();
+    check($("#settingsOverlay.hidden") && document.documentElement.dataset.theme===theme, "取消设置还原原有主题");
+    $("#terminalToggle").click(); await wait(() => $("#terminalStatus[data-state=running]"), "启动终端");
+    const viewport = $(".xterm-viewport");
+    check(!viewport || getComputedStyle(viewport).overflowY === "hidden", "消除终端原生白色滚动条");
+    $("#terminalAddButton").click(); await frame();
+    check($("#terminalSessionCount").textContent === "2" && $("#terminalTitle").textContent.includes("2"), "新建第二个终端会话");
+    $("#terminalListToggle").click(); await frame();
+    check($("#terminalSessions.hidden") && $("#terminalListToggle").getAttribute("aria-expanded") === "false", "收起终端列表");
+    $("#terminalListToggle").click(); $(".terminal-list-item-main").click(); await frame();
+    $("#terminalCloseButton").click();
+    check($("#terminalPanel.hidden") && !terminalCalls.includes("terminal_kill"), "隐藏面板保留进程");
+    $("#terminalToggle").click(); await frame();
+    check($("#terminalTitle").textContent.includes("1") && terminalCalls.length === 2, "恢复选中的终端会话");
+    $("#terminalRestartButton").click(); await frame();
+    check(terminalCalls.slice(-2).join() === "terminal_kill,terminal_spawn", "重启只作用于当前会话");
+    $("#terminalEndButton").click(); await frame();
+    check($("#terminalTitle").textContent.includes("2") && $("#terminalSessionCount").textContent === "1", "结束会话后切到剩余会话");
+    $("#terminalAddButton").click(); await frame();
+    $("#notesBtn").click();
+    $("#pinByColor").click();
+    return { passed: results };
+  } catch (error) {
+    return { passed: results, failed: String(error), at: error.stack?.split("\n").slice(1, 4), status: $("#statusMode")?.textContent, toast: $("#toastMessage")?.textContent };
+  }
+};

@@ -1,0 +1,83 @@
+.main .topbar { min-height: 64px; }
+.document-tabbar { --tab-height: 26px; display: flex; flex: none; align-items: center; gap: 4px; padding: 3px 0 0; margin-right: 14px; }
+.document-tabbar:has(.document-tabs.hidden) { display: none; }
+.document-tabs {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  gap: 3px;
+  align-items: center;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+}
+.document-tabs::-webkit-scrollbar { display: none; }
+.tab-scroll {
+  flex: none;
+  display: none;
+  width: 24px;
+  height: var(--tab-height);
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--surface);
+  color: var(--muted-icon-text);
+  place-items: center;
+}
+.document-tabbar.overflowing .tab-scroll { display: grid; }
+.tab-scroll::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-left: 1.75px solid;
+  border-bottom: 1.75px solid;
+  transform: translateX(2px) rotate(45deg);
+}
+.tab-scroll:last-child::before { transform: translateX(-2px) rotate(225deg); }
+.tab-scroll:disabled { opacity: .38; cursor: default; }
+.tab-scroll:enabled:hover { background: var(--accent-soft); color: var(--accent-strong); }
+.document-tab {
+  display: flex;
+  flex: none;
+  height: var(--tab-height);
+  align-items: center;
+  min-width: min(72px, 100%);
+  max-width: min(148px, 100%);
+  padding: 0 3px 0 8px;
+  gap: 3px;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  background: var(--surface-2);
+  color: var(--muted-icon-text);
+}
+.document-tab:hover { border-color: var(--line); background: var(--surface); }
+.document-tab.current {
+  border-color: var(--accent-line);
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+  font-weight: 600;
+}
+.document-tab button { background: transparent; color: inherit; border: 0; padding: 0; }
+.document-tab .tab-label { display: flex; flex: 1 1 auto; min-width: 0; font: inherit; font-size: 14px; line-height: calc(var(--tab-height) - 2px); white-space: pre; }
+.tab-label > span { overflow: hidden; text-overflow: ellipsis; pointer-events: none; }
+.tab-label .tab-extension { flex: none; max-width: 58%; }
+.document-tab .tab-close { flex: none; width: 20px; height: 20px; font-size: 16px; line-height: 20px; border-radius: 5px; opacity: .7; }
+.document-tab .tab-close:hover { background: var(--line); color: var(--text); opacity: 1; }
+.document-tabbar:has(.document-tabs:not(.hidden)) + .workarea :is(.content, .notes-panel) { margin-top: 3px; }
+.tree-row:hover .tree-path { display: none; }
+.tree-row:has(.workspace) .tree-path { max-width: 36%; }
+.tree-row:has(.workspace) .tree-name { flex: 1; }
+.tree-row:has(.workspace) .tree-spacer { flex: none; }
+.main .md-annotation-hl.is-active { outline: 2px solid var(--accent); outline-offset: 1px; background: var(--accent-soft); color: var(--text); }
+.main .annotation-composer { max-width: calc(100% - 16px); max-height: calc(100% - 16px); overflow: auto; }
+.main .composer-quote { overflow-wrap: anywhere; }
+.main .image-controls { flex: none; }
+.main .image-toolbar { flex-wrap: wrap; height: auto; min-height: 44px; padding-block: 5px; }
+.main .image-toolbar .format-meta { flex: 1 1 120px; }
+.main .image-controls { flex-wrap: wrap; max-width: 100%; }
+.main .empty-actions { display: flex; gap: 10px; margin-top: 10px; }
+.main :is(.tab-label,.tab-close,.image-btn,.tree-action):focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+@media (max-width: 980px) {
+  .main .workarea.notes-open { grid-template-columns: minmax(0, 1fr) min(42%, 300px); }
+  .main .notes-toolbar { flex-wrap: wrap; }
+}

@@ -17,10 +17,17 @@
             <div class="brand-copy"><strong>QuickEdit</strong><small>Lightweight file workspace</small></div>
           </div>
           <div class="section-label"><span>工作区</span><span id="fileCount">0 个文件</span></div>
-          <div class="tree-tools"><input id="treeSearchInput" class="tree-search" type="search" placeholder="过滤文件名 / 后缀" aria-label="过滤文件名或后缀" /><select id="treeSortSelect" class="tree-sort" aria-label="文件排序"><option value="files-first">文件优先</option><option value="folders-first">文件夹优先</option><option value="name-desc">名称倒序</option><option value="modified-desc">最近修改</option></select></div>
-          <div id="tree" class="tree" role="tree" aria-label="工作区文件树"></div>
+          <div class="tree-tools"><input id="treeSearchInput" class="tree-search" type="search" placeholder="过滤文件名 / 后缀" aria-label="过滤文件名或后缀" /><button id="treeSortButton" type="button" class="tree-sort" aria-haspopup="menu" aria-label="文件排序">名称 ↑</button></div>
+          <div class="collection-modes" role="group" aria-label="置顶模式">
+            <button id="pinDefault" aria-pressed="true" aria-controls="collections" title="先显示置顶文件，再显示置顶文件夹">默认置顶</button>
+            <button id="pinByColor" aria-pressed="false" aria-controls="collections" title="只显示标色项目，同色文件和文件夹按手动顺序排列">颜色分组</button>
+          </div>
+          <div class="sidebar-browser">
+            <nav id="collections" class="hidden" aria-label="置顶和颜色分组"></nav>
+            <div id="tree" class="tree" role="tree" aria-label="工作区文件树"></div>
+          </div>
           <div class="side-footer">
-            <div class="tip-card"><strong>快速操作</strong><br />左上角 Q：打开文档 / 新增工作区 / 设置<br />悬停文件夹：＋ 新建 · × 移除引用<br />点击文档：按需加载正文 · Ctrl+S 保存</div>
+            <div class="tip-card"><strong>快速操作</strong><br />Ctrl+Tab 切换标签 · Ctrl+W 关闭<br />右键置顶或标色 · 拖动图标排序<br />选中文字后按 Ctrl+Alt+M 添加批注</div>
             <div id="runtimeHint" class="runtime-hint">正在连接本地文件服务…</div>
           </div>
           <div id="sidebarResizer" class="sidebar-resizer" role="separator" aria-orientation="vertical" title="拖动调整侧栏宽度，双击恢复默认"></div>
@@ -35,6 +42,7 @@
             <div id="winControls" class="window-controls"><button id="winMinimize" class="win-btn" type="button" aria-label="最小化">&#x2013;</button><button id="winMaximize" class="win-btn" type="button" title="最大化/还原" aria-label="最大化/还原">&#x25A1;</button><button id="winClose" class="win-btn close" type="button" aria-label="关闭">&#xD7;</button></div>
           </header>
 
+          <div id="documentTabs" class="document-tabs hidden" role="tablist" aria-label="打开的文档"></div>
           <section id="workarea" class="workarea">
             <div class="content">
               <div id="toast" class="toast hidden" role="status" aria-live="polite"><div class="toast-pill"><span id="toastMessage"></span><button id="toastClose" class="toast-close" type="button" aria-label="关闭提示">×</button></div></div>
@@ -43,12 +51,12 @@
               <div id="emptyView" class="empty-view">
                 <div class="empty-icon">Q</div>
                 <strong>从左侧选择一个文档以开始</strong>
-                <span>打开文件夹只读取元数据，选中文档后才加载正文。</span>
+                <span>用 Ctrl+O 打开文档，或从左侧工作区选择文件。</span>
+                <div class="empty-actions"><button type="button" class="btn primary" id="openFiles">打开文档</button><button type="button" class="btn" id="openWorkspace">新增工作区</button></div>
               </div>
               <div id="loadingView" class="empty-view hidden"><div class="spinner"></div><strong>正在读取文档…</strong><span>正文按需加载，不扫描其他文件。</span></div>
               <section id="folderInfoPane" class="folder-info-pane hidden" aria-label="对象信息"></section>
                <div id="textPane" class="editor-pane hidden">
-                <div class="editor-toolbar"><span id="editorFileLabel">文本编辑</span><div class="editor-toolbar-right"><button id="docRunButton" class="editor-run hidden" type="button" title="在终端运行" aria-label="在终端运行">&#9654;</button><span id="editorEncoding">UTF-8</span></div></div>
                 <div id="textEditorHost" class="text-editor-host" aria-label="文本编辑器"></div>
               </div>
               <button id="annotationBubble" class="annotation-bubble hidden" type="button">+ 批注</button>
@@ -84,6 +92,8 @@
                 <div class="format-toolbar image-toolbar">
                   <span id="imageFileLabel" class="format-meta">图片预览</span>
                   <div class="image-controls">
+                    <button id="imagePrevious" class="image-btn" type="button" title="同目录上一张（←）" aria-label="上一张图片">‹</button>
+                    <button id="imageNext" class="image-btn" type="button" title="同目录下一张（→）" aria-label="下一张图片">›</button>
                     <button id="imageZoomOut" class="image-btn" type="button" title="缩小">−</button>
                     <span id="imageZoomLabel" class="image-zoom-label">适应</span>
                     <button id="imageZoomIn" class="image-btn" type="button" title="放大">＋</button>
@@ -95,7 +105,7 @@
                 </div>
                 <div id="imageStage" class="image-stage"><img id="imageElement" class="image-element" alt="" draggable="false" /></div>
               </div>
-              <footer class="statusbar"><span id="statusMode">—</span><span id="statusInfo"></span><span id="statusCursor">—</span><span class="status-spacer"></span><span id="statusPath"></span><button id="reviewButton" class="statusbar-review hidden" type="button" title="查看 Agent 本轮修改">审阅 <span id="reviewBadge" class="review-badge">0</span></button><button id="terminalToggle" class="statusbar-terminal" type="button" title="内置终端（Ctrl+`）">⌨ 终端</button></footer>
+              <footer class="statusbar"><span id="statusMode">—</span><span id="statusInfo"></span><span id="statusCursor">—</span><span id="statusFile"></span><span id="editorEncoding" title="文本编码"></span><button id="loadMoreText" type="button" class="large-text-more hidden">继续加载</button><span class="status-spacer"></span><span id="statusPath"></span><button id="docRunButton" class="editor-run hidden" type="button" title="在终端运行" aria-label="在终端运行">&#9654;</button><button id="reviewButton" class="statusbar-review hidden" type="button" title="查看 Agent 本轮修改">审阅 <span id="reviewBadge" class="review-badge">0</span></button><button id="terminalToggle" class="statusbar-terminal" type="button" title="内置终端（Ctrl+`）">⌨ 终端</button></footer>
             </div>
             <aside id="notesPanel" class="notes-panel hidden" aria-label="文档批注">
               <div class="notes-head"><div><strong>批注 <span id="notePanelCount">0</span></strong><div id="noteFileLabel" class="note-file">未选择文档</div></div><button id="closeNotesButton" class="icon-btn" type="button" aria-label="关闭批注">×</button></div>
@@ -107,17 +117,29 @@
           </section>
 
           <section id="terminalPanel" class="terminal-panel hidden" aria-label="内置终端">
-            <div id="terminalResizeHandle" class="terminal-resize-handle" title="拖拽调整终端高度"></div>
-            <div class="terminal-layout"><div class="terminal-main"><div class="terminal-head">
+            <div id="terminalResizeHandle" class="terminal-resize-handle" title="拖动调整终端高度，双击恢复默认高度"></div>
+            <div class="terminal-head">
+              <svg class="terminal-symbol" viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="4" width="19" height="16" rx="3"/><path d="m7 9 3 3-3 3m6 0h4"/></svg>
               <span id="terminalTitle" class="terminal-title">终端</span>
-              <select id="terminalShellSelect" class="terminal-shell" aria-label="终端 Shell"><option value="powershell">PowerShell</option><option value="cmd">cmd.exe</option></select>
-              <span id="terminalStatus" class="terminal-status"></span>
+              <span id="terminalStatus" class="terminal-status" role="status"></span>
+              <label class="terminal-shell-picker" title="切换 Shell 会重启当前会话">
+                <select id="terminalShellSelect" class="terminal-shell" aria-label="切换 Shell 并重启当前会话"><option value="powershell">PowerShell</option><option value="cmd">cmd.exe</option></select>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+              </label>
               <div class="terminal-actions">
-                <button id="terminalRestartButton" class="terminal-btn" type="button" title="重启终端">↻</button>
-                <button id="terminalCloseButton" class="terminal-btn" type="button" title="关闭终端面板（Ctrl+`）">×</button>
+                <button id="terminalAddButton" class="terminal-btn" type="button" title="新建终端会话" aria-label="新建终端会话"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v16M4 12h16"/></svg><span>新建</span></button>
+                <button id="terminalRestartButton" class="terminal-btn" type="button" title="结束当前进程，重新启动 Shell" aria-label="重启当前终端"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10a8 8 0 1 1 2 8M4 4v6h6"/></svg><span>重启</span></button>
+                <button id="terminalEndButton" class="terminal-btn" type="button" title="结束当前进程并移除会话" aria-label="结束当前会话"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="3"/></svg><span>结束</span></button>
+                <button id="terminalListToggle" class="terminal-btn" type="button" aria-controls="terminalSessions" aria-expanded="true" aria-label="收起会话列表" title="收起会话列表"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="4" width="19" height="16" rx="3"/><path d="M15 4v16"/></svg><span id="terminalSessionCount">0</span></button>
+                <button id="terminalCloseButton" class="terminal-btn" type="button" title="隐藏面板，保留运行中的会话（Ctrl+`）" aria-label="隐藏终端面板"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 15h16"/></svg><span>隐藏</span></button>
               </div>
             </div>
-            <div id="terminalHost" class="terminal-host"></div></div><aside class="terminal-list-panel" aria-label="终端列表"><div class="terminal-list-head"><strong>终端列表</strong><button id="terminalAddButton" class="terminal-add-btn" type="button" title="新建终端">＋</button></div><div id="terminalList" class="terminal-list"></div></aside></div>
+            <div class="terminal-layout">
+              <div class="terminal-main"><div id="terminalHost" class="terminal-host"></div></div>
+              <aside id="terminalSessions" class="terminal-list-panel" aria-label="终端会话列表">
+                <div id="terminalList" class="terminal-list"></div>
+              </aside>
+            </div>
           </section>
         </main>
       </div>
@@ -134,13 +156,70 @@
 
     <div id="settingsOverlay" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
       <div class="modal settings-modal">
-        <div class="settings-titlebar"><div class="settings-title-icon">⚙</div><div><strong id="settingsTitle">QuickEdit 设置</strong><small>自定义编辑体验，让修改更高效</small></div><button id="settingsClose" class="icon-btn" type="button" aria-label="关闭设置">×</button></div>
-        <div class="modal-body settings-body">
-          <section class="settings-card"><div class="settings-card-heading"><div class="settings-card-icon">▤</div><div><strong>可编辑文本后缀</strong><small>填写允许直接编辑的文件后缀，使用逗号或空格分隔。</small></div><button id="settingsResetDefaults" class="settings-reset" type="button">↶ 恢复默认</button></div><div class="settings-grid"><label class="setting-field"><span class="sr-only">可编辑文本后缀</span><textarea id="textExtensionsInput" class="settings-textarea" spellcheck="false"></textarea><small>示例：.txt, .md, .json</small></label><label class="setting-field"><span>文本大小上限（MB）</span><input id="maxTextSizeInput" class="text-input" type="number" min="1" step="1" /><small>超过此大小的文件将使用普通方式打开</small></label></div></section>
-          <section class="settings-card settings-theme-card"><div class="settings-card-heading"><div class="settings-card-icon">◉</div><div><strong>外观主题</strong><small>浅色 / 深色 / 跟随系统，保存后写入配置</small></div></div><select id="themeSelect" class="theme-select-hidden" aria-hidden="true"><option value="light">日间模式</option><option value="dark">深色模式</option><option value="system">跟随系统</option></select><div class="theme-options"><button id="themeLightButton" class="theme-option active" type="button"><span class="theme-option-icon">☼</span><span><strong>浅色模式</strong><small>简洁明亮，专注高效</small></span></button><button id="themeDarkButton" class="theme-option" type="button"><span class="theme-option-icon">☾</span><span><strong>深色模式</strong><small>低光环境，文档区同步换底</small></span></button><button id="themeSystemButton" class="theme-option" type="button"><span class="theme-option-icon">◯</span><span><strong>跟随系统</strong><small>随 Windows 深浅设置自动切换</small></span></button></div></section>
-          <section class="settings-card settings-runners-card"><div class="settings-card-heading"><div class="settings-card-icon">▶</div><div><strong>自定义运行器</strong><small>为脚本配置在终端中运行的命令，JSON 数组；支持 {file} {dir} {name} {stem} {workspace} 占位符。</small></div></div><label class="setting-field"><span class="sr-only">自定义运行器</span><textarea id="runnersInput" class="settings-textarea" spellcheck="false"></textarea><small>示例：[{"name":"Python","extensions":[".py"],"shell":"powershell","command":"python","args":["{file}"]}]</small></label></section>
-          <section class="settings-card settings-options-card"><div class="settings-card-heading"><div class="settings-card-icon">☷</div><div><strong>其他选项</strong><small>个性化你的编辑体验</small></div></div><div class="settings-check-grid"><label class="check-field"><span class="check-field-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="8" y="2.8" width="8" height="3.4" rx="1" /><path d="M8 4.5H6.5A1.5 1.5 0 0 0 5 6v13.5A1.5 1.5 0 0 0 6.5 21h11a1.5 1.5 0 0 0 1.5-1.5V6a1.5 1.5 0 0 0-1.5-1.5H16" /><path d="M9 11h6M9 15h4" /></svg></span><span class="check-field-text"><strong>关闭前确认未保存修改</strong><small>当有未保存的修改时，关闭前弹出确认提示</small></span><input id="confirmCloseInput" type="checkbox" /></label><label class="check-field"><span class="check-field-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M9 4 3.8 5.8a1 1 0 0 0-.8 1v12.4a1 1 0 0 0 1.3 1L9 18l6 2 5.2-1.8a1 1 0 0 0 .8-1V4.8a1 1 0 0 0-1.3-1L15 6 9 4z" /><path d="M9 4v14M15 6v14" /></svg></span><span class="check-field-text"><strong>启用本地批注</strong><small>支持为代码添加本地批注，便于后续查看</small></span><input id="annotationEnabledInput" type="checkbox" /></label><label class="check-field"><span class="check-field-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3.5 12a8.5 8.5 0 1 0 2.5-6L3.5 8.5" /><path d="M3.5 3.5v5h5" /><path d="M12 8v4.2l2.8 1.8" /></svg></span><span class="check-field-text"><strong>恢复上次工作区</strong><small>下次打开时，自动恢复上次的文件和编辑状态</small></span><input id="restoreSessionInput" type="checkbox" /></label><label class="check-field"><span class="check-field-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M13.5 5H19v5.5" /><path d="M19 5l-8.5 8.5" /><path d="M19 13.8V18a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 5 18V7a1.5 1.5 0 0 1 1.5-1.5h4.7" /></svg></span><span class="check-field-text"><strong>Windows 右键打开</strong><small>在文件资源管理器右键菜单中添加“用 QuickEdit 打开”</small></span><input id="shellContextMenuInput" type="checkbox" /></label><label class="check-field"><span class="check-field-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M9 6.5h11M9 12h11M9 17.5h11" /><path d="M4 6.5h.01M4 12h.01M4 17.5h.01" /></svg></span><span class="check-field-text"><strong>加入打开方式候选</strong><small>在“打开方式”菜单中显示 QuickEdit</small></span><input id="shellOpenWithInput" type="checkbox" /></label><div class="check-field"><span class="check-field-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4.5 5.5h15v13h-15z" /><path d="M8 3.6v3.8M16 3.6v3.8M8.5 12h7M8.5 15.4h4.4" /></svg></span><span class="check-field-text"><strong>修复文件图标</strong><small>多种格式被显示成同一个 QuickEdit 图标时，点此恢复各自的类型图标</small></span><button id="repairFileIconsButton" class="btn" type="button">修复</button></div></div></section>
-          <div class="modal-actions settings-actions"><button id="settingsCancel" class="btn" type="button">取消</button><button id="settingsSave" class="btn primary" type="button">✓ 保存设置</button></div>
+        <div class="settings-titlebar">
+          <strong id="settingsTitle">QuickEdit 设置</strong>
+          <button id="settingsClose" class="icon-btn" type="button" aria-label="关闭设置">×</button>
+        </div>
+        <div class="settings-tabs" role="tablist" aria-label="设置分类">
+          <button type="button" id="generalTab" role="tab" aria-controls="generalSettings" aria-selected="true">常用</button>
+          <button type="button" id="textTab" role="tab" aria-controls="textSettings" aria-selected="false" tabindex="-1">文本编辑</button>
+          <button type="button" id="windowsTab" role="tab" aria-controls="windowsSettings" aria-selected="false" tabindex="-1">Windows 集成</button>
+          <button type="button" id="runnersTab" role="tab" aria-controls="runnerSettings" aria-selected="false" tabindex="-1">运行器</button>
+        </div>
+        <div class="settings-body">
+          <section id="generalSettings" role="tabpanel" aria-labelledby="generalTab">
+            <h3>外观主题</h3>
+            <select id="themeSelect" hidden><option value="light">浅色模式</option><option value="dark">深色模式</option><option value="system">跟随系统</option></select>
+            <div class="theme-options" role="group" aria-label="外观主题">
+              <button id="themeLightButton" class="theme-option active" type="button">浅色模式</button>
+              <button id="themeDarkButton" class="theme-option" type="button">深色模式</button>
+              <button id="themeSystemButton" class="theme-option" type="button">跟随系统</button>
+            </div>
+            <h3>工作区</h3>
+            <label class="check-field"><span class="check-field-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="8" y="2.8" width="8" height="3.4" rx="1" /><path d="M8 4.5H6.5A1.5 1.5 0 0 0 5 6v13.5A1.5 1.5 0 0 0 6.5 21h11a1.5 1.5 0 0 0 1.5-1.5V6a1.5 1.5 0 0 0-1.5-1.5H16" /><path d="M9 11h6M9 15h4" /></svg></span><span class="check-field-text"><strong>关闭前确认未保存的修改</strong></span><input id="confirmCloseInput" type="checkbox" /></label>
+            <label class="check-field"><span class="check-field-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M9 4 3.8 5.8a1 1 0 0 0-.8 1v12.4a1 1 0 0 0 1.3 1L9 18l6 2 5.2-1.8a1 1 0 0 0 .8-1V4.8a1 1 0 0 0-1.3-1L15 6 9 4z" /><path d="M9 4v14M15 6v14" /></svg></span><span class="check-field-text"><strong>启用本地批注</strong><small>批注单独保存在文档旁的 .qnote 文件中</small></span><input id="annotationEnabledInput" type="checkbox" /></label>
+            <label class="check-field"><span class="check-field-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3.5 12a8.5 8.5 0 1 0 2.5-6L3.5 8.5" /><path d="M3.5 3.5v5h5" /><path d="M12 8v4.2l2.8 1.8" /></svg></span><span class="check-field-text"><strong>启动时恢复上次工作区</strong></span><input id="restoreSessionInput" type="checkbox" /></label>
+          </section>
+          <section id="textSettings" role="tabpanel" aria-labelledby="textTab" hidden>
+            <label class="setting-field">
+              可编辑文本后缀
+              <small>用逗号或空格分隔，例如 .txt, .md, .json</small>
+              <textarea id="textExtensionsInput" class="settings-textarea" spellcheck="false" rows="6"></textarea>
+            </label>
+            <label class="setting-field">
+              文本大小上限（MB）
+              <small>填写大于或等于 1 的整数</small>
+              <input id="maxTextSizeInput" class="text-input" type="number" min="1" step="1" />
+            </label>
+          </section>
+          <section id="windowsSettings" role="tabpanel" aria-labelledby="windowsTab" hidden>
+            <h3>文件资源管理器</h3>
+            <label class="check-field"><span class="check-field-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M13.5 5H19v5.5" /><path d="M19 5l-8.5 8.5" /><path d="M19 13.8V18a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 5 18V7a1.5 1.5 0 0 1 1.5-1.5h4.7" /></svg></span><span class="check-field-text"><strong>Windows 右键打开</strong><small>在文件资源管理器右键菜单中添加“用 QuickEdit 打开”</small></span><input id="shellContextMenuInput" type="checkbox" /></label>
+            <label class="check-field"><span class="check-field-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M9 6.5h11M9 12h11M9 17.5h11" /><path d="M4 6.5h.01M4 12h.01M4 17.5h.01" /></svg></span><span class="check-field-text"><strong>加入打开方式候选</strong><small>在“打开方式”菜单中显示 QuickEdit</small></span><input id="shellOpenWithInput" type="checkbox" /></label>
+            <h3>文件图标</h3>
+            <div class="check-field"><span class="check-field-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4.5 5.5h15v13h-15z" /><path d="M8 3.6v3.8M16 3.6v3.8M8.5 12h7M8.5 15.4h4.4" /></svg></span><span class="check-field-text"><strong>恢复各文件类型的图标</strong><small>多种文件显示同一图标时使用。点击修复后立即生效。</small></span><button id="repairFileIconsButton" class="btn" type="button">修复</button></div>
+          </section>
+          <section id="runnerSettings" role="tabpanel" aria-labelledby="runnersTab" hidden>
+            <label class="setting-field">
+              自定义运行器
+              <small>用 JSON 数组配置终端命令。支持 {file}、{dir}、{name}、{stem}、{workspace} 占位符。</small>
+              <textarea id="runnersInput" class="settings-textarea" spellcheck="false" rows="10" placeholder="[]"></textarea>
+            </label>
+            <details><summary>查看 Python 配置示例</summary>
+              <pre>[{
+  "name": "Python",
+  "extensions": [".py"],
+  "shell": "powershell",
+  "command": "python",
+  "args": ["{file}"]
+}]</pre>
+            </details>
+          </section>
+        </div>
+        <div class="modal-actions settings-actions">
+          <button id="settingsResetDefaults" class="settings-reset" type="button" title="重置所有分类的设置，保存后生效">恢复全部默认值</button>
+          <button id="settingsCancel" class="btn" type="button">取消</button>
+          <button id="settingsSave" class="btn primary" type="button">保存设置</button>
         </div>
       </div>
     </div>

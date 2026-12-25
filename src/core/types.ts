@@ -4,7 +4,6 @@ import type { FitAddon } from "@xterm/addon-fit";
 export type NodeKind = "docs" | "workspace" | "folder" | "file";
 export type HandlerKind = "text" | "xlsx" | "pdf" | "docx" | "future";
 export type MarkdownViewMode = "edit" | "preview";
-export type TreeSortMode = "files-first" | "folders-first" | "name-desc" | "modified-desc";
 export type ThemeMode = "light" | "dark" | "system";
 export type TerminalShell = "powershell" | "cmd";
 
@@ -157,6 +156,7 @@ export interface CommandFailure {
 
 export interface MenuItem {
   label: string;
+  render?: (close: () => void) => HTMLElement;
   action?: () => void;
   danger?: boolean;
   disabled?: boolean;

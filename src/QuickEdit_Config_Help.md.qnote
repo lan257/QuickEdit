@@ -2,11 +2,41 @@
   "version": 2,
   "target": {
     "name": "QuickEdit_Config_Help.md",
-    "size": 3153,
-    "modifiedTime": 1791428739942
+    "size": 5592,
+    "modifiedTime": 1798162330353
   },
-  "updatedAt": "2026-10-08T03:08:42.253Z",
+  "updatedAt": "2026-12-25T01:32:19.451Z",
   "annotations": [
+    {
+      "id": "cfc10aa6-e5c9-4b94-bca6-a0827a7eef44",
+      "scope": "general",
+      "status": "resolved",
+      "tags": [],
+      "source": "agent",
+      "text": "[Agent: Codex, 2026-12-25] 根据 2.4.1 截图反馈调整帮助。文件在目录前，父子目录单独置顶，颜色改为多选，拖动类型图标和色条排序。同步设置分类、标签浏览和底部编码等操作。",
+      "createdAt": "2026-12-25T01:32:19.451Z",
+      "updatedAt": "2026-12-25T01:32:19.451Z"
+    },
+    {
+      "id": "8bb72928-96e7-484c-a01b-a05e08f93b57",
+      "scope": "general",
+      "status": "resolved",
+      "tags": [],
+      "source": "agent",
+      "text": "[Agent: Codex, 2026-12-25] 依据侧栏反馈更新置顶工作区原地展开、文件单独置顶和右键标色说明。按补充要求分离默认置顶和颜色分组的顺序，颜色组使用无名称色条，支持调整组间及组内优先级。",
+      "createdAt": "2026-12-25T01:04:41.119Z",
+      "updatedAt": "2026-12-25T01:08:47.138Z"
+    },
+    {
+      "id": "c003e77b-5cd6-43ff-8ac2-18efc88ae37b",
+      "scope": "general",
+      "status": "resolved",
+      "tags": [],
+      "source": "agent",
+      "text": "[Agent: Codex, 2026-12-24] 按实际使用场景整理快捷键与目录，补充独立置顶区、工作区快捷入口、排序、标签菜单、文段批注、跨格式查找和终端列表。修正替换与保存的说明，帮助弹窗采用独立滚动区，避免正文底部被截断。",
+      "createdAt": "2026-12-24T09:29:31.532Z",
+      "updatedAt": "2026-12-24T09:29:31.532Z"
+    },
     {
       "id": "9cb4f751-f1a1-4c1e-8c91-b124b9ddcd5f",
       "scope": "general",

@@ -1,0 +1,8 @@
+::highlight(quickedit-find) { background-color: rgba(28, 180, 150, .28); }
+::highlight(quickedit-find-active) { background-color: #8af0d5; color: #112d26; text-decoration: underline; }
+.pdf-find-page { outline: 2px solid #1cb496; }
+.pdf-find-layer { position: absolute; top: 22px; left: 0; max-width: 100%; pointer-events: none; overflow: hidden; }
+.pdf-find-layer span { position: absolute; background-color: rgba(28, 180, 150, .38); box-shadow: inset 0 -2px #12836d; }
+#findBar { flex-wrap: wrap; }
+#findBar .find-input { min-width: 0; }
+#findBar .find-btn { white-space: nowrap; }

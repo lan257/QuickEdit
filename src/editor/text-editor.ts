@@ -110,6 +110,20 @@ export class TextEditor {
     this.lastText = text;
   }
 
+  snapshot() {
+    return { state: this.view.state, lineEnding: this.fileLineEnding, lastText: this.lastText,
+      scrollTop: this.view.scrollDOM.scrollTop, scrollLeft: this.view.scrollDOM.scrollLeft };
+  }
+
+  restore(snapshot: ReturnType<TextEditor["snapshot"]>): void {
+    this.fileLineEnding = snapshot.lineEnding;
+    this.lastText = snapshot.lastText;
+    this.readonly = false;
+    this.cached = "";
+    this.view.setState(snapshot.state);
+    this.view.scrollDOM.scrollTo(snapshot.scrollLeft, snapshot.scrollTop);
+  }
+
   getText(): string {
     if (this.cached) return this.cached;
     this.cached = this.view.state.doc.toString();

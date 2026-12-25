@@ -1,5 +1,6 @@
 import type * as PdfJs from "pdfjs-dist";
 import { readFileBytes } from "../../core/binary-file";
+import { PdfFind, pdfFindSources } from "../../editor/find-pdf";
 import type { DocumentCapabilities, DocumentHandler, HandlerBridge, HandlerContext, HandlerLocator } from "../../core/handler-registry";
 import { firstAnnotationId, pageAnnotations } from "../../annotations/scope-queries";
 import { pdfCanvasWrapElement, pdfPageLabelElement } from "../../ui/elements";
@@ -14,7 +15,7 @@ const PAGE_WINDOW_RADIUS = 3;
 export function createPdfHandler(): DocumentHandler {
   const capabilities: DocumentCapabilities = {
     editable: false,
-    searchable: false,
+    searchable: true,
     replaceable: false,
     annotatable: true,
     paged: true,
@@ -80,6 +81,7 @@ export function createPdfHandler(): DocumentHandler {
     rendering.add(pageNumber);
     try {
       const page = await pdfDocument.getPage(pageNumber);
+      if (disposed) return;
       const viewport = page.getViewport({ scale: 1.25 });
       const canvas = document.createElement("canvas");
       canvas.width = viewport.width;
@@ -92,9 +94,12 @@ export function createPdfHandler(): DocumentHandler {
       const label = document.createElement("div");
       label.className = "pdf-page-label";
       label.textContent = `第 ${pageNumber} 页`;
-      host.replaceChildren(label, canvas);
+      host.querySelector(".pdf-page-label")?.remove();
+      host.prepend(label, canvas);
       host.dataset.rendered = "true";
       attachMarker(pageNumber, host);
+    } catch (error) {
+      if (!disposed) throw error;
     } finally {
       rendering.delete(pageNumber);
     }
@@ -158,13 +163,15 @@ export function createPdfHandler(): DocumentHandler {
       const worker = await import("pdfjs-dist/build/pdf.worker.min.mjs?url");
       pdfjsModule.GlobalWorkerOptions.workerSrc = worker.default;
       if (disposed) return;
-      pdfDocument = await pdfjsModule.getDocument({ data: bytes }).promise;
-      if (disposed) return;
+      const loaded = await pdfjsModule.getDocument({ data: bytes }).promise;
+      if (disposed) { await loaded.loadingTask.destroy(); return; }
+      pdfDocument = loaded;
       node.size = bytes.length;
       pdfCanvasWrapElement.addEventListener("scroll", onScroll, { passive: true });
       await renderContinuous();
       if (disposed) return;
       bridge.status("PDF 阅读", `${pdfDocument.numPages} 页`);
+      pdfFindSources.set(this, new PdfFind(pdfDocument, hosts));
       showView("pdf");
     },
     cursorLabel(): string | null {
@@ -190,12 +197,15 @@ export function createPdfHandler(): DocumentHandler {
     },
     dispose(): void {
       disposed = true;
+      pdfFindSources.get(this)?.clear();
+      pdfFindSources.delete(this);
       pdfCanvasWrapElement.removeEventListener("scroll", onScroll);
       observer?.disconnect();
       observer = null;
       hosts.clear();
       rendering.clear();
       pdfCanvasWrapElement.replaceChildren();
+      void pdfDocument?.loadingTask.destroy();
       pdfDocument = null;
       currentPage = 1;
     },

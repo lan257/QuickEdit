@@ -55,7 +55,9 @@ function notify(): void {
   for (const listener of service.listeners) listener();
 }
 
+let revision = 0;
 export function resetAnnotations(): void {
+  revision++;
   service.document = null;
   service.path = "";
   service.stale = false;
@@ -120,8 +122,10 @@ export function commandFailureInfo(error: unknown): { code?: string; message?: s
 
 export async function loadAnnotations(targetPath: string, source: string): Promise<void> {
   resetAnnotations();
+  const ticket = revision;
   try {
     const state = await invoke<AnnotationState>("load_annotations", { targetPath });
+    if (ticket !== revision) return;
     const raw = state.document;
     service.migratedFromV1 = isLegacyDocument(raw);
     service.document = normalizeDocument(raw, source);
@@ -131,6 +135,7 @@ export async function loadAnnotations(targetPath: string, source: string): Promi
     resolveAllAnnotations(source);
     notify();
   } catch (error) {
+    if (ticket !== revision) return;
     const failure = commandFailureInfo(error);
     service.damaged = failure.code === "QNOTE_INVALID";
     notify();
@@ -140,7 +145,9 @@ export async function loadAnnotations(targetPath: string, source: string): Promi
 
 export async function recoverAnnotations(targetPath: string): Promise<void> {
   resetAnnotations();
+  const ticket = revision;
   const state = await invoke<AnnotationState>("recover_annotations", { targetPath });
+  if (ticket !== revision) return;
   service.document = normalizeDocument(state.document, "");
   service.path = state.path;
   service.savedSnapshot = JSON.stringify(service.document);
@@ -148,14 +155,25 @@ export async function recoverAnnotations(targetPath: string): Promise<void> {
   notify();
 }
 
+export function restoreAnnotationSnapshot(source: string): void {
+  if (!service.savedSnapshot) return;
+  service.document = JSON.parse(service.savedSnapshot) as AnnotationDocument;
+  resolveAllAnnotations(source);
+  notify();
+}
+
 export async function persistAnnotations(): Promise<boolean> {
   if (!service.document) return false;
+  const ticket = revision;
   try {
     const state = await invoke<AnnotationState>("save_annotations", {
       targetPath: activeSourcePath,
       document: service.document,
     });
-    service.document = normalizeDocument(state.document, "");
+    if (ticket !== revision) return false;
+    // 保留解析缓存指向的条目对象，保证后续编辑和状态切换立即可见。
+    service.document.target = state.document.target;
+    service.document.updatedAt = state.document.updatedAt;
     service.path = state.path;
     service.stale = false;
     service.savedSnapshot = JSON.stringify(service.document);
@@ -180,6 +198,7 @@ export async function createAnnotation(input: CreateAnnotationInput): Promise<An
   const entry: AnnotationEntry = {
     id: newId(),
     scope: input.scope,
+    source: "user",
     locator: input.locator ?? null,
     anchor: input.anchor ?? null,
     text: input.text,

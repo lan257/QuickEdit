@@ -1,3 +1,4 @@
+import "./terminal.css";
 import { invoke } from "@tauri-apps/api/core";
 import { Terminal } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
@@ -34,6 +35,9 @@ const terminalTheme = {
   brightMagenta: "#dda0f0",
   brightCyan: "#7fd8e8",
   brightWhite: "#f2f5fa",
+  scrollbarSliderBackground: "#394457",
+  scrollbarSliderHoverBackground: "#53617d",
+  scrollbarSliderActiveBackground: "#7383a5",
 };
 
 function base64ToBytes(value: string): Uint8Array {
@@ -62,6 +66,32 @@ export function createTerminalFeature(deps: TerminalFeatureDeps): TerminalFeatur
   let activeId: string | null = null;
   let visible = false;
   let sequence = 0;
+  const listToggle = terminalPanelElement.querySelector<HTMLButtonElement>("#terminalListToggle")!;
+  const listPanel = terminalPanelElement.querySelector<HTMLElement>("#terminalSessions")!;
+  const count = terminalPanelElement.querySelector<HTMLElement>("#terminalSessionCount")!;
+  const end = terminalPanelElement.querySelector<HTMLButtonElement>("#terminalEndButton")!;
+  const pending = new Set<TerminalSession>();
+  let compact = false;
+  let expanded = true;
+
+  function setListExpanded(show: boolean): void {
+    terminalPanelElement.classList.toggle("list-collapsed", !show);
+    listPanel.classList.toggle("hidden", !show);
+    listToggle.setAttribute("aria-expanded", String(show));
+    listToggle.title = show ? "收起会话列表" : "展开会话列表";
+    listToggle.setAttribute("aria-label", listToggle.title);
+    requestAnimationFrame(fit);
+  }
+
+  function state(session: TerminalSession): string {
+    if (session.spawning || pending.has(session)) return "pending";
+    if (session.running) return "running";
+    return session.status === "启动失败" ? "failed" : "exited";
+  }
+
+  function busy(session: TerminalSession): boolean {
+    return session.spawning || pending.has(session);
+  }
 
   function activeSession(): TerminalSession | null {
     return sessions.find((session) => session.id === activeId) || null;
@@ -70,9 +100,14 @@ export function createTerminalFeature(deps: TerminalFeatureDeps): TerminalFeatur
   function updateHeader(): void {
     const session = activeSession();
     terminalTitleElement.textContent = session ? `${session.title} · ${session.scopeLabel}` : "终端";
-    terminalShellSelect.disabled = !session;
+    terminalTitleElement.title = session?.cwd || session?.scopeLabel || "";
+    terminalShellSelect.disabled = terminalRestartButton.disabled = end.disabled = !session || busy(session);
     if (session) terminalShellSelect.value = session.shell;
-    terminalStatusElement.textContent = session?.status || (session && !session.running ? "已退出" : "");
+    terminalStatusElement.dataset.state = session ? state(session) : "";
+    terminalStatusElement.textContent = session ? session.status || (session.running ? "运行中" : "已退出") : "";
+    count.textContent = String(sessions.length);
+    end.title = session?.running ? "结束当前进程并移除会话" : "移除已退出的会话";
+    terminalRestartButton.title = session?.running ? "结束当前进程，重新启动 Shell" : "重新启动当前 Shell";
   }
 
   function renderList(): void {
@@ -88,9 +123,11 @@ export function createTerminalFeature(deps: TerminalFeatureDeps): TerminalFeatur
     for (const session of sessions) {
       const item = document.createElement("div");
       item.className = `terminal-list-item${session.id === activeId ? " active" : ""}`;
-      item.setAttribute("role", "button");
-      item.tabIndex = 0;
-      const main = document.createElement("span");
+      item.dataset.state = state(session);
+      const main = document.createElement("button");
+      main.type = "button";
+      main.title = `${session.title} · ${session.shell === "cmd" ? "cmd.exe" : "PowerShell"}\n${session.cwd || session.scopeLabel}`;
+      main.setAttribute("aria-pressed", String(session.id === activeId));
       main.className = "terminal-list-item-main";
       const title = document.createElement("span");
       title.className = "terminal-list-item-title";
@@ -102,20 +139,16 @@ export function createTerminalFeature(deps: TerminalFeatureDeps): TerminalFeatur
       const close = document.createElement("button");
       close.type = "button";
       close.className = "terminal-list-item-close";
-      close.title = "关闭此终端";
-      close.textContent = "×";
+      close.disabled = busy(session);
+      close.title = session.running ? `结束 ${session.title} 并移除会话` : `移除 ${session.title}`;
+      close.setAttribute("aria-label", close.title);
+      close.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M6 18 18 6"/></svg>';
       close.addEventListener("click", (event) => {
         event.stopPropagation();
         void closeSession(session.id);
       });
       item.append(main, close);
       item.addEventListener("click", () => activate(session.id));
-      item.addEventListener("keydown", (event) => {
-        if (event.key === "Enter" || event.key === " ") {
-          event.preventDefault();
-          activate(session.id);
-        }
-      });
       terminalListElement.append(item);
     }
     updateHeader();
@@ -125,6 +158,8 @@ export function createTerminalFeature(deps: TerminalFeatureDeps): TerminalFeatur
     visible = next;
     terminalPanelElement.classList.toggle("hidden", !next);
     terminalToggleButton.classList.toggle("active", next);
+    terminalToggleButton.setAttribute("aria-expanded", String(next));
+    terminalToggleButton.title = next ? "隐藏终端面板（Ctrl+`）" : "显示终端面板（Ctrl+`）";
     if (next) {
       renderList();
       requestAnimationFrame(fit);
@@ -142,7 +177,8 @@ export function createTerminalFeature(deps: TerminalFeatureDeps): TerminalFeatur
   }
 
   async function spawn(session: TerminalSession): Promise<void> {
-    if (!hasTauriRuntime() || session.spawning || session.running) return;
+    if (!hasTauriRuntime() || busy(session) || session.running) return;
+    if (visible && activeId === session.id) fit();
     session.spawning = true;
     session.status = "正在启动…";
     const processId = `${session.id}-run-${Date.now()}-${Math.random().toString(36).slice(2)}`;
@@ -156,6 +192,7 @@ export function createTerminalFeature(deps: TerminalFeatureDeps): TerminalFeatur
         rows: session.terminal.rows,
         cols: session.terminal.cols,
       });
+      if (session.processId !== processId) return;
       session.running = true;
       session.status = "";
     } catch (error) {
@@ -233,28 +270,31 @@ export function createTerminalFeature(deps: TerminalFeatureDeps): TerminalFeatur
     const session = sessions.find((item) => item.id === id);
     if (!session) return;
     activeId = id;
-    setVisible(true);
+    if (compact) setListExpanded(false);
     for (const item of sessions) item.host.classList.toggle("hidden", item.id !== id);
-    renderList();
+    setVisible(true);
     requestAnimationFrame(() => {
-      fit();
+      if (!visible || activeId !== id) return;
+      terminalListElement.querySelector(".active")?.scrollIntoView({ block: "nearest" });
       session.terminal.focus();
     });
   }
 
   async function closeSession(id: string): Promise<void> {
-    const index = sessions.findIndex((session) => session.id === id);
-    if (index < 0) return;
-    const session = sessions[index];
-    const wasActive = activeId === id;
+    const session = sessions.find(item => item.id === id);
+    if (!session || busy(session)) return;
+    pending.add(session);
+    renderList();
     await kill(session);
+    pending.delete(session);
+    const index = sessions.indexOf(session);
     session.terminal.dispose();
     session.host.remove();
     sessions.splice(index, 1);
-    if (wasActive) {
+    if (activeId === id) {
       const next = sessions[index] || sessions[index - 1];
       activeId = next?.id || null;
-      if (activeId) {
+      if (activeId && visible) {
         activate(activeId);
       } else {
         setVisible(false);
@@ -272,7 +312,7 @@ export function createTerminalFeature(deps: TerminalFeatureDeps): TerminalFeatur
       if (!session) session = createSession(context);
       activate(session.id);
       await spawn(session);
-      session.terminal.focus();
+      if (visible && activeId === session.id) session.terminal.focus();
     } catch (error) {
       showToast(failureMessage(error), true);
     }
@@ -284,7 +324,7 @@ export function createTerminalFeature(deps: TerminalFeatureDeps): TerminalFeatur
       const session = createSession(context);
       activate(session.id);
       await spawn(session);
-      session.terminal.focus();
+      if (visible && activeId === session.id) session.terminal.focus();
     } catch (error) {
       showToast(failureMessage(error), true);
     }
@@ -292,11 +332,15 @@ export function createTerminalFeature(deps: TerminalFeatureDeps): TerminalFeatur
 
   async function restart(): Promise<void> {
     const session = activeSession();
-    if (!session) return;
-    session.terminal.reset();
+    if (!session || busy(session)) return;
+    pending.add(session);
+    session.status = "重启中…";
+    renderList();
     await kill(session);
+    session.terminal.reset();
+    pending.delete(session);
     await spawn(session);
-    session.terminal.focus();
+    if (visible && activeId === session.id) session.terminal.focus();
   }
 
   // §3.4/§12: only ever invoked from an explicit user click. 每次运行都新建终端，
@@ -317,6 +361,7 @@ export function createTerminalFeature(deps: TerminalFeatureDeps): TerminalFeatur
       renderList();
       // 新 shell 打印提示符需要时间，立刻写入会被初始化流程吞掉。
       window.setTimeout(() => {
+        if (session.processId !== processId || !session.running || pending.has(session)) return;
         void invoke("terminal_write", { sessionId: processId, data: `${command}\r` }).catch((error) => showToast(failureMessage(error), true));
       }, 350);
     } catch (error) {
@@ -347,7 +392,29 @@ export function createTerminalFeature(deps: TerminalFeatureDeps): TerminalFeatur
   }
 
   function bindEvents(): void {
-    terminalToggleButton.addEventListener("click", () => void openFor(null));
+    terminalToggleButton.setAttribute("aria-controls", terminalPanelElement.id);
+    terminalToggleButton.setAttribute("aria-expanded", "false");
+    terminalToggleButton.addEventListener("click", () => void toggle());
+    end.addEventListener("click", () => { if (activeId) void closeSession(activeId); });
+    listToggle.addEventListener("click", () => {
+      const show = listPanel.classList.contains("hidden");
+      if (!compact) expanded = show;
+      setListExpanded(show);
+      if (show) terminalListElement.querySelector(".active")?.scrollIntoView({ block: "nearest" });
+    });
+    terminalHostElement.addEventListener("pointerdown", () => {
+      if (compact && !listPanel.classList.contains("hidden")) setListExpanded(false);
+    });
+    new ResizeObserver(([entry]) => {
+      if (!entry.contentRect.width) return;
+      const narrow = entry.contentRect.width <= 500;
+      if (compact !== narrow) {
+        compact = narrow;
+        setListExpanded(!compact && expanded);
+      }
+      fit();
+    }).observe(terminalPanelElement);
+    terminalResizeHandle.addEventListener("dblclick", () => { terminalPanelElement.style.height = ""; });
     terminalAddButton.addEventListener("click", () => void addManual());
     terminalCloseButton.addEventListener("click", () => void setVisible(false));
     terminalRestartButton.addEventListener("click", () => void restart());
@@ -365,7 +432,8 @@ export function createTerminalFeature(deps: TerminalFeatureDeps): TerminalFeatur
       setVisible(false);
       return;
     }
-    await openFor(null);
+    if (activeId) activate(activeId);
+    else await openFor(null);
   }
 
   function handleOutput(payload: TerminalOutputEvent): void {
@@ -380,7 +448,7 @@ export function createTerminalFeature(deps: TerminalFeatureDeps): TerminalFeatur
     session.running = false;
     session.spawning = false;
     session.status = "已退出";
-    session.terminal.write("\r\n\x1b[90m[进程已退出，按 ↻ 或重新打开面板可重启]\x1b[0m\r\n");
+    session.terminal.write("\r\n\x1b[90m[进程已退出，点击「重启」重新启动 Shell]\x1b[0m\r\n");
     renderList();
   }
 

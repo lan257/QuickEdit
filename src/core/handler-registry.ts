@@ -52,6 +52,9 @@ export interface DocumentHandler {
   refreshMarkers?(): void;
   // 自带查找框的视图（csv）接管 Ctrl+F，返回 true 表示已处理。
   focusSearch?(): boolean;
+  // 可编辑表格切出时仅卸载视图，草稿留在对应标签的实例中。
+  suspend?(): void;
+  resume?(node: TreeNode): void;
   dispose(): void | Promise<void>;
 }
 
@@ -62,8 +65,13 @@ export interface HandlerManifest {
 }
 
 const manifests = new Map<string, HandlerManifest>();
-const instances = new Map<string, DocumentHandler>();
-let activeId: string | null = null;
+const drafts = new WeakMap<TreeNode, DocumentHandler>();
+let active: DocumentHandler | null = null;
+let generation = 0;
+
+export function discardHandlerDraft(node: TreeNode): void {
+  drafts.delete(node);
+}
 
 export function registerHandler(manifest: HandlerManifest): void {
   for (const extension of manifest.extensions) {
@@ -84,18 +92,22 @@ export function hasHandler(extension: string): boolean {
 export async function openWithHandler(node: TreeNode, config: AppConfig, bridge: HandlerBridge): Promise<boolean> {
   const manifest = findHandlerManifest(node.extension);
   if (!manifest) return false;
-  let handler = instances.get(manifest.id);
-  if (!handler) {
-    handler = await manifest.load();
-    instances.set(manifest.id, handler);
+  const ticket = ++generation;
+  const draft = drafts.get(node);
+  const handler = draft ?? await manifest.load();
+  if (ticket !== generation) return false;
+  active = handler;
+  if (draft?.resume) {
+    draft.resume(node);
+    drafts.delete(node);
+  } else {
+    await handler.open({ node, config, bridge });
   }
-  await handler.open({ node, config, bridge });
-  activeId = manifest.id;
-  return true;
+  return ticket === generation;
 }
 
 export function activeDocumentHandler(): DocumentHandler | null {
-  return activeId ? instances.get(activeId) || null : null;
+  return active;
 }
 
 export async function saveActiveHandler(): Promise<FileMetadata | null> {
@@ -111,13 +123,19 @@ export function activeHandlerIsDirty(): boolean {
 
 // Release the currently open handler's resources (Blob URLs, observers, workers)
 // before switching documents. No-op when a built-in view is active.
-export async function disposeActiveHandler(): Promise<void> {
-  if (!activeId) return;
-  const handler = instances.get(activeId);
-  activeId = null;
-  if (handler) await handler.dispose();
+export async function disposeActiveHandler(keepDraftFor?: TreeNode): Promise<void> {
+  generation += 1;
+  const handler = active;
+  active = null;
+  if (!handler) return;
+  if (keepDraftFor?.dirty && handler.suspend && handler.resume) {
+    handler.suspend();
+    drafts.set(keepDraftFor, handler);
+  } else {
+    await handler.dispose();
+  }
 }
 
 export function activeHandlerId(): string | null {
-  return activeId;
+  return active?.id ?? null;
 }
