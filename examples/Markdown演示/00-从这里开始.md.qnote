@@ -1,0 +1,33 @@
+{
+  "version": 2,
+  "target": {
+    "name": "00-从这里开始.md",
+    "size": 1507,
+    "modifiedTime": 1798297535484
+  },
+  "updatedAt": "2026-12-26T15:07:37.775Z",
+  "annotations": [
+    {
+      "id": "12c0c226-180a-4101-93e2-3f9dea2ab637",
+      "scope": "general",
+      "status": "resolved",
+      "tags": [
+        "3.2"
+      ],
+      "source": "agent",
+      "text": "[Agent: Codex, 2026-12-26] 增加第五个练习，分别验证 cmd 粘贴和可自定的文件运行按钮。",
+      "createdAt": "2026-12-26T15:07:37.775Z",
+      "updatedAt": "2026-12-26T15:07:37.775Z"
+    },
+    {
+      "id": "3fa1c7be-04f8-5564-845c-4e745329e8c3",
+      "scope": "general",
+      "status": "resolved",
+      "tags": [],
+      "source": "agent",
+      "text": "[Agent: Codex, 2026-12-26] 用同一个虚构书市串联四个本地练习，首页列出操作入口和可核验结果。",
+      "createdAt": "2026-12-26T14:53:34.622Z",
+      "updatedAt": "2026-12-26T14:53:34.622Z"
+    }
+  ]
+}

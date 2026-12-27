@@ -2927,7 +2927,7 @@ dependencies = [
 
 [[package]]
 name = "quickedit"
-version = "2.4.2"
+version = "3.3.5"
 dependencies = [
  "base64 0.22.1",
  "portable-pty",

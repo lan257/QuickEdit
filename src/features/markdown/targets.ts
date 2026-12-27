@@ -1,4 +1,32 @@
 const drive = /^[a-z]:\//i;
+
+export function fileDestination(source: string, file: string): string {
+  const dir = source.replace(/\\/g, '/').split('/').slice(0, -1);
+  const parts = file.replace(/\\/g, '/').split('/');
+  let common = 0;
+  while (common < dir.length && common < parts.length - 1 && dir[common].toLowerCase() === parts[common].toLowerCase()) common++;
+  const prefix = common ? '../'.repeat(dir.length - common) : `file:///${parts[0]}/`;
+  const path = prefix + parts.slice(common || 1).join('/').replace(/[\s%?#()<>\[\]`&]/gu,
+    s => s === '(' ? '%28' : s === ')' ? '%29' : encodeURIComponent(s));
+  if (!drive.test(parts.join('/')) || !localPath(source, path)) throw new Error('请选择本机磁盘上的文件');
+  return path;
+}
+
+export function imageReference(source: string, file: string): string {
+  const alt = file.split(/[\\/]/).pop()!.replace(/\.[^.]+$/, '').replace(/[\\`*_\[\]~|]/g, '\\$&');
+  return `![${alt}](<${fileDestination(source, file)}>)`;
+}
+
+export function linkMarkup(source: string, label: string, destination: string, image = false): string {
+  let url = destination.trim();
+  if (!url || /[\r\n<>]/.test(url) || /[\r\n]/.test(label)) throw new Error('请输入单行文字和有效地址');
+  if (/^[a-z]:[\\/]/i.test(url)) url = fileDestination(source, url);
+  else if (!webUrl(url) && !(!image && (/^#[^#]+$/.test(url) || /^mailto:[^\s?@]+@[^\s?@]+$/i.test(url))) && !localPath(source, url)) {
+    throw new Error('请输入 HTTP(S) 网址、本地文件路径或标题锚点');
+  }
+  const title = (label.trim() || url.split('/').pop() || url).replace(/[\\`*_\[\]~|]/g, '\\$&');
+  return `${image ? '!' : ''}[${title}](<${url.replace(/\\/g,'/').replace(/ /g,'%20').replace(/\|/g,'%7C')}>)`;
+}
 const device = /^(?:con|prn|aux|nul|com[1-9¹²³]|lpt[1-9¹²³]|conin\$|conout\$) *(?:\.|$)/i;
 
 export function webUrl(value: string): string | null {

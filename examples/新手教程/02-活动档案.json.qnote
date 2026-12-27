@@ -1,0 +1,23 @@
+{
+  "version": 2,
+  "target": {
+    "name": "02-活动档案.json",
+    "size": 509,
+    "modifiedTime": 1798298757539
+  },
+  "updatedAt": "2026-12-26T15:27:21.546Z",
+  "annotations": [
+    {
+      "id": "2d0446d2-4d29-4630-bff9-6edf861097ec",
+      "scope": "general",
+      "status": "resolved",
+      "tags": [
+        "3.3"
+      ],
+      "source": "agent",
+      "text": "[Agent: Codex, 2026-12-26] 汇总活动日期、四个报名渠道、摊位和志愿者人数，供读者与筹备周报、报名简报核对。",
+      "createdAt": "2026-12-26T15:27:21.546Z",
+      "updatedAt": "2026-12-26T15:27:21.546Z"
+    }
+  ]
+}

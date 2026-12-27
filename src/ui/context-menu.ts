@@ -1,11 +1,18 @@
 import type { MenuItem } from "../core/types";
 import { menuElement } from "./elements";
 
+let trigger: HTMLElement | undefined;
+
 export function hideMenu(): void {
+  trigger?.setAttribute("aria-expanded", "false");
+  trigger = undefined;
   menuElement.classList.add("hidden");
 }
 
-export function showMenu(items: MenuItem[], x: number, y: number): void {
+export function showMenu(items: MenuItem[], x: number, y: number, anchor?: HTMLElement): void {
+  hideMenu();
+  trigger = anchor;
+  trigger?.setAttribute("aria-expanded", "true");
   menuElement.innerHTML = "";
   for (const item of items) {
     if (item.separator) {
@@ -43,13 +50,15 @@ export function showMenu(items: MenuItem[], x: number, y: number): void {
 
 // 只挂载一次，避免每次用菜单执行操作后都留下一个点击监听器。
 document.addEventListener("pointerdown", event => {
-  if (!menuElement.contains(event.target as Node)) hideMenu();
+  const target = event.target as Node;
+  if (!menuElement.contains(target) && !trigger?.contains(target)) hideMenu();
 }, true);
 document.addEventListener("keydown", event => {
   if (menuElement.classList.contains("hidden")) return;
   if (event.key === "Escape") {
     event.preventDefault();
     event.stopPropagation();
+    trigger?.focus({ preventScroll: true });
     hideMenu();
   } else if (event.key === "ArrowDown" || event.key === "ArrowUp" || event.key === "ArrowLeft" || event.key === "ArrowRight") {
     const horizontal = event.key === "ArrowLeft" || event.key === "ArrowRight";

@@ -1,8 +1,8 @@
 [package]
 name = "quickedit"
-version = "2.4.2"
-description = "A Tauri App"
-authors = ["you"]
+version = "3.3.5"
+description = "Local document workspace for reading, editing and review"
+authors = ["QuickEdit contributors"]
 edition = "2021"
 
 # See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
@@ -13,6 +13,9 @@ edition = "2021"
 # This seems to be only an issue on Windows, see https://github.com/rust-lang/cargo/issues/8519
 name = "quickedit_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
+
+[features]
+portable = []
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }

@@ -1,0 +1,47 @@
+{
+  "version": 2,
+  "target": {
+    "name": "00-从这里开始.txt",
+    "size": 2646,
+    "modifiedTime": 1798313798506
+  },
+  "updatedAt": "2026-12-26T19:42:08.203Z",
+  "annotations": [
+    {
+      "id": "f43fd98b-5e47-4e67-921b-41e1adc913ff",
+      "scope": "general",
+      "status": "resolved",
+      "tags": [
+        "3.3.1"
+      ],
+      "source": "agent",
+      "text": "[Agent: Codex, 2026-12-27] 按标签栏和实时分屏的按钮名称更新步骤，补充窄窗口提示。",
+      "createdAt": "2026-12-26T19:37:05.518Z",
+      "updatedAt": "2026-12-26T19:37:05.518Z"
+    },
+    {
+      "id": "58647487-31c1-4484-983f-16a7e1c906c8",
+      "scope": "general",
+      "status": "resolved",
+      "tags": [
+        "3.3"
+      ],
+      "source": "agent",
+      "text": "[Agent: Codex, 2026-12-26] 对比所选快照时版本窗口会自动关闭，教程只需用 Esc 退出对比。",
+      "createdAt": "2026-12-26T15:35:27.824Z",
+      "updatedAt": "2026-12-26T15:35:27.824Z"
+    },
+    {
+      "id": "d3cb5759-f66e-43ec-aa5b-892a7491db22",
+      "scope": "general",
+      "status": "resolved",
+      "tags": [
+        "3.3"
+      ],
+      "source": "agent",
+      "text": "[Agent: Codex, 2026-12-26] 用单页入口串起独立双文档编辑与预览、数字核对、终端算式、文本对比和本机快照。Markdown演示子目录由教程包一并提供。",
+      "createdAt": "2026-12-26T15:27:21.546Z",
+      "updatedAt": "2026-12-26T15:29:20.552Z"
+    }
+  ]
+}

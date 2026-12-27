@@ -36,22 +36,14 @@ export class SidebarCollections {
   private filter = "";
   private active: TreeNode | null = null;
 
-  constructor(private actions: Actions) {
-    const standard = document.getElementById("pinDefault")!;
-    const colored = document.getElementById("pinByColor")!;
-    const sync = () => {
-      standard.setAttribute("aria-pressed", String(!this.store.byColor));
-      colored.setAttribute("aria-pressed", String(this.store.byColor));
-    };
-    const switchMode = (byColor: boolean) => {
-      this.store.switchMode(byColor);
-      sync();
-      this.root.scrollTop = 0;
-      this.draw();
-    };
-    standard.onclick = () => switchMode(false);
-    colored.onclick = () => switchMode(true);
-    sync();
+  constructor(private actions: Actions) {}
+
+  get byColor(): boolean { return this.store.byColor; }
+
+  switchMode(byColor: boolean): void {
+    this.store.switchMode(byColor);
+    this.root.scrollTop = 0;
+    this.draw();
   }
 
   private reveal(group: Group, path: string): void {

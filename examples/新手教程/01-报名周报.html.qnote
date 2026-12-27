@@ -1,0 +1,23 @@
+{
+  "version": 2,
+  "target": {
+    "name": "01-报名周报.html",
+    "size": 4056,
+    "modifiedTime": 1798298757537
+  },
+  "updatedAt": "2026-12-26T15:27:21.546Z",
+  "annotations": [
+    {
+      "id": "fe65a019-f4b7-4d16-9be1-4a7df953acb9",
+      "scope": "general",
+      "status": "resolved",
+      "tags": [
+        "3.3"
+      ],
+      "source": "agent",
+      "text": "[Agent: Codex, 2026-12-26] 用静态页面和内嵌样式呈现报名周报，在离线预览和较窄分栏中保留七天的完整数字。",
+      "createdAt": "2026-12-26T15:27:21.546Z",
+      "updatedAt": "2026-12-26T15:27:21.546Z"
+    }
+  ]
+}

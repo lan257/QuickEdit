@@ -1,4 +1,4 @@
-import { buildAnchor, resolveTextAnchor } from "./text-anchor";
+import { buildAnchor, resolveTextAnchor } from "./text-anchor.ts";
 import type { AnnotationDocument, AnnotationEntry, LegacyV1Document, LegacyV1Entry, TextRangeLocator } from "./types";
 
 function isLegacySelection(entry: LegacyV1Entry): boolean {
@@ -15,6 +15,7 @@ function migrateEntry(entry: LegacyV1Entry, source: string): AnnotationEntry {
     status: entry.status,
     tags: entry.tags,
     source: entry.source,
+    replies: entry.replies,
     createdAt: entry.createdAt,
     updatedAt: entry.updatedAt,
   };

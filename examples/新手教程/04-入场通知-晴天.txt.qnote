@@ -1,0 +1,23 @@
+{
+  "version": 2,
+  "target": {
+    "name": "04-入场通知-晴天.txt",
+    "size": 444,
+    "modifiedTime": 1798298757546
+  },
+  "updatedAt": "2026-12-26T15:27:21.547Z",
+  "annotations": [
+    {
+      "id": "6f3b094d-ec35-4fe9-90ee-87ae3e283b72",
+      "scope": "general",
+      "status": "resolved",
+      "tags": [
+        "3.3"
+      ],
+      "source": "agent",
+      "text": "[Agent: Codex, 2026-12-26] 以筹备周报的室外动线作为对比基准，读者从市集南口入场。",
+      "createdAt": "2026-12-26T15:27:21.547Z",
+      "updatedAt": "2026-12-26T15:27:21.547Z"
+    }
+  ]
+}

@@ -46,6 +46,30 @@
 #terminalPanel [data-state="pending"]::before { background: #edbb73; }
 #terminalPanel [data-state="failed"]::before { background: #f38891; }
 #terminalPanel .terminal-shell-picker { position: relative; flex: none; }
+#terminalPanel #terminalShellSelect { max-width: min(19cqw, 154px); text-overflow: ellipsis; }
+#terminalProfilesDialog { width: min(550px, 94vw); max-height:94vh; overflow:auto; padding: 20px; border: 1px solid var(--line); border-radius: 16px; color: var(--text); background: var(--panel); box-shadow: var(--shadow); }
+#terminalProfilesDialog section label { flex:1; min-width:0 }
+#terminalProfilesDialog section label.flag { display:flex;align-items:center;gap:7px }
+#terminalProfilesDialog section label:has(#terminalProfileProgram) { flex:1.8 }
+#terminalProfilesDialog #profileBrowse { align-self:end; white-space:nowrap }
+#terminalProfilesDialog output { margin-top:5px; display:block; color:var(--muted); font-size:12px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
+#terminalProfilesDialog [hidden] { display:none }
+#terminalProfilesDialog button { cursor:pointer }
+#terminalProfilesDialog button:hover { border-color:var(--accent) }
+#terminalProfilesDialog #terminalProfileReset { color:var(--danger) }
+#runnerManage { cursor:pointer; padding:9px 14px; background:var(--accent); color:white; border:0; border-radius:7px; margin-bottom:12px }
+#terminalProfilesDialog::backdrop { background: #10162366; }
+#terminalProfilesDialog h2 { margin: 0; font-size: 17px; }
+#terminalProfilesDialog p { margin: 8px 0 14px; font-size: 12px; line-height: 1.6; }
+#terminalProfilesDialog label { display: grid; gap: 6px; font-size: 12px; margin-top: 14px; }
+#terminalProfilesDialog :is(button,input,select,textarea) { color: inherit; background: var(--surface); border: 1px solid var(--line); font: inherit; border-radius: 7px; padding: 8px 10px; min-width: 0; }
+#terminalProfilesDialog textarea { resize: vertical; }
+#terminalProfilesDialog :is(section,footer) { display: flex; gap: 8px; font-size: 13px; }
+#terminalProfilesDialog select { flex: 1; }
+#terminalProfilesDialog :disabled { opacity: .6; }
+#terminalProfilesDialog #terminalProfileCancel { margin-left: auto; }
+#terminalProfilesDialog #terminalProfileSave { background: var(--accent); color: white; }
+#terminalProfilesDialog [role=alert]:not(:empty) { color: var(--danger); font-size: 12px; margin-bottom: 12px; }
 #terminalPanel .terminal-shell-picker svg { position: absolute; right: 7px; top: 6px; color: #8594b0; }
 #terminalPanel .terminal-shell { appearance: none; height: 27px; padding: 0 26px 0 9px; cursor: pointer; font-size: 12px; border-color: #394457; }
 #terminalPanel .terminal-actions { align-items: center; gap: 3px; }

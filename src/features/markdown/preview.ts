@@ -2,23 +2,32 @@ import MarkdownIt from "markdown-it";
 import { hasTauriRuntime, samePath } from "../../core/format";
 import { showToast } from "../../ui/toast";
 import { hydrateImages } from "./images";
+import { installImageSyntax } from "./image-syntax";
+import { installCriticPreview, inlinePreviewEnabled } from './critic-model';
+import { installTablePages, visiblePages } from './table-pages';
 import { localPath, webUrl } from "./targets";
 import "./preview.css";
 
 export const markdownRenderer = new MarkdownIt({ html: false, linkify: false, typographer: false });
 const validate = markdownRenderer.validateLink;
 markdownRenderer.validateLink = (url) => /^file:\/\/\//i.test(url) || validate(url);
+installImageSyntax(markdownRenderer);
+installCriticPreview(markdownRenderer, inlinePreviewEnabled);
+installTablePages(markdownRenderer);
 
 // Keep all destinations inert while the cached HTML is inserted into the webview.
 markdownRenderer.core.ruler.push("preview", ({ tokens }) => {
   for (const token of tokens) {
     if (token.block && token.map && token.tag && token.nesting !== -1 && token.type !== "fence") {
       token.attrSet("data-source-line", token.map[0]);
+      if (token.type === 'table_open') {
+        token.attrSet('data-source-end', token.map[1]);
+        token.attrSet('title', '右键复制表格 · Excel 或 Markdown');
+      }
     }
     for (const child of token.children ?? []) {
-      const attr = child.type === "image" ? "src" : child.type === "link_open" ? "href" : null;
-      if (!attr || !child.attrs) continue;
-      child.attrs[child.attrIndex(attr)][0] = `data-md-${attr}`;
+      if (child.type !== "link_open" || !child.attrs) continue;
+      child.attrs[child.attrIndex("href")][0] = "data-md-href";
     }
   }
 });
@@ -44,7 +53,7 @@ function indexHeadings(root: HTMLElement): Map<string, HTMLElement> {
     let name = base;
     while (headings.has(name)) name = `${base}-${++count}`;
     counts.set(base, count);
-    heading.id = `md-${name}`;
+    heading.id = `${root.id || 'md'}-${name}`;
     headings.set(name, heading);
   });
   return headings;
@@ -60,7 +69,24 @@ const localDocument = /\.(?:md|markdown|txt|log|json|xml|ya?ml|ini|csv|sql|py|js
 const mailto = /^mailto:[^\s?@]+@[^\s?@]+(?:\?.*)?$/i;
 
 type OpenLocal = (path: string) => Promise<void>;
-let current: { controller: AbortController; path: string; headings: Map<string, HTMLElement> } | null = null;
+const previews = new Map<HTMLElement, { controller: AbortController; path: string; headings: Map<string, HTMLElement>; openLocal: OpenLocal }>();
+
+export function revealMarkdownLine(root: HTMLElement, source: string, line: number) {
+  const view = previews.get(root);
+  if (!view) return;
+  for (const table of root.querySelectorAll<HTMLTableElement>('table[data-page]')) {
+    const first = Number(table.dataset.sourceLine);
+    if (line < first + 2 || line >= Number(table.dataset.sourceEnd)) continue;
+    const page = Math.floor((line - first - 2) / Number(table.dataset.pageSize));
+    if (page !== Number(table.dataset.page)) {
+      const pages = visiblePages(root);
+      pages.set(first, page);
+      renderMarkdown(root, source, view.path, view.openLocal, pages);
+      root.dispatchEvent(new Event('table-page', { bubbles: true }));
+    }
+    break;
+  }
+}
 
 async function followLink(value: string, path: string, openLocal: OpenLocal): Promise<void> {
   const url = webUrl(value) ?? (mailto.test(value) && !/%0[ad]/i.test(value) ? value : null);
@@ -80,14 +106,62 @@ async function followLink(value: string, path: string, openLocal: OpenLocal): Pr
     return;
   }
   if (!samePath(path, target)) await openLocal(target);
-  if (hash && current && samePath(current.path, target)) jump(current.headings, hash);
+  const current = Array.from(previews.values()).find(view => samePath(view.path, target));
+  if (hash && current) jump(current.headings, hash);
 }
 
-export function hydrateMarkdown(root: HTMLElement, path: string, openLocal: OpenLocal): void {
-  disposeMarkdown();
+export function renderMarkdown(root: HTMLElement, source: string, path: string, openLocal: OpenLocal,
+                               tablePages = visiblePages(root)): void {
+  disposeMarkdown(root);
+  root.innerHTML = markdownRenderer.render(source, { tablePages });
+  for (const table of root.querySelectorAll<HTMLTableElement>('table[data-page]')) {
+    const line = Number(table.dataset.sourceLine), rows = Number(table.dataset.sourceEnd) - line - 2;
+    const size = Number(table.dataset.pageSize), page = Number(table.dataset.page);
+    const count = Math.ceil(rows / size);
+    const bar = document.createElement('div');
+    bar.className = 'md-table-pages';
+    // Keep navigation out of textContent so selection offsets and search stay exact.
+    const label = `第 ${page * size + 1}–${Math.min(rows,(page + 1) * size)} 行，共 ${rows} 行`;
+    bar.dataset.label = label;
+    bar.setAttribute('role', 'group');
+    bar.setAttribute('aria-label', label);
+    bar.title = '预览只搜索当前页。切换到编辑可搜索表格全文。';
+    const go = (target: number) => {
+      if (!Number.isInteger(target) || target === page || target < 0 || target >= count) {
+        input.value = String(page + 1);
+        return;
+      }
+      const pages = visiblePages(root);
+      pages.set(line, target);
+      renderMarkdown(root, source, path, openLocal, pages);
+      root.dispatchEvent(new Event('table-page', { bubbles: true }));
+      const next = root.querySelector(`table[data-source-line="${line}"]`)?.previousElementSibling;
+      next?.scrollIntoView({block:'nearest'});
+      next?.querySelector('input')?.focus({preventScroll:true});
+    };
+    const button = (name: string, target: number) => {
+      const el = document.createElement('button');
+      el.type = 'button';
+      el.setAttribute('aria-label', name);
+      el.disabled = target < 0 || target >= count;
+      el.onclick = () => go(target);
+      bar.append(el);
+    };
+    button('上一页', page - 1);
+    const input = document.createElement('input');
+    input.type = 'number'; input.min = '1'; input.max = String(count); input.value = String(page + 1);
+    input.setAttribute('aria-label', `跳转页码，共 ${count} 页`);
+    input.onkeydown = event => {
+      if (event.key === 'Enter') { event.preventDefault(); go(input.valueAsNumber - 1); }
+    };
+    input.title = `按 Enter 跳转，共 ${count} 页`;
+    bar.append(input);
+    button('下一页', page + 1);
+    table.before(bar);
+  }
   const controller = new AbortController();
   const { signal } = controller;
-  current = { controller, path, headings: indexHeadings(root) };
+  previews.set(root, { controller, path, headings: indexHeadings(root), openLocal });
   root.querySelectorAll<HTMLAnchorElement>("a[data-md-href]").forEach((anchor) => {
     anchor.setAttribute("href", "#");
     if (!anchor.title) anchor.title = markdownRenderer.normalizeLinkText(anchor.dataset.mdHref!);
@@ -97,13 +171,18 @@ export function hydrateMarkdown(root: HTMLElement, path: string, openLocal: Open
     const anchor = event.target.closest<HTMLAnchorElement>("a[data-md-href]");
     if (!anchor || !root.contains(anchor)) return;
     event.preventDefault();
-    if (event.target.closest(".md-annotation-hl")) return;
+    if (event.target.closest(".md-annotation-hl,.md-image-action") || (event.altKey && event.target.closest('img.md-zoomable'))) return;
     void followLink(anchor.dataset.mdHref!, path, openLocal).catch(() => showToast("无法打开此链接。", true));
   }, { signal });
   hydrateImages(root, path, signal);
 }
 
-export function disposeMarkdown(): void {
-  current?.controller.abort();
-  current = null;
+export function disposeMarkdown(root?: HTMLElement): void {
+  if (root) {
+    previews.get(root)?.controller.abort();
+    previews.delete(root);
+  } else {
+    for (const view of previews.values()) view.controller.abort();
+    previews.clear();
+  }
 }

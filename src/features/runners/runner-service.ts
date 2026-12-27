@@ -1,7 +1,11 @@
 export interface RunnerConfig {
+  id?: string;
+  terminalArgs?: string[];
+  terminalDefault?: boolean;
+  terminalHidden?: boolean;
   name: string;
   extensions: string[];
-  shell: "powershell" | "cmd";
+  shell: "powershell" | "cmd" | "direct";
   command: string;
   args?: string[];
 }
@@ -15,8 +19,9 @@ export interface RunContext {
 }
 
 export interface RunPlan {
-  shell: "powershell" | "cmd";
+  shell: RunnerConfig['shell'];
   command: string;
+  args?: string[];
 }
 
 const BUILTIN_SCRIPT: Record<string, "powershell" | "cmd"> = {
@@ -40,12 +45,7 @@ export function quoteCmd(value: string): string {
 }
 
 export function expandPlaceholders(template: string, context: RunContext): string {
-  return template
-    .replace(/\{file\}/g, context.file)
-    .replace(/\{dir\}/g, context.dir)
-    .replace(/\{name\}/g, context.name)
-    .replace(/\{stem\}/g, context.stem)
-    .replace(/\{workspace\}/g, context.workspace);
+  return template.replace(/\{(file|dir|name|stem|workspace)\}/g, (_, key: keyof RunContext) => context[key]);
 }
 
 export function findRunner(extension: string, runners: RunnerConfig[]): RunnerConfig | null {
@@ -66,6 +66,10 @@ export function buildRunPlan(node: { path: string; name: string; extension: stri
 
   const custom = findRunner(extension, runners);
   if (custom) {
+    if (custom.shell === 'direct') return {
+      shell: 'direct', command: expandPlaceholders(custom.command, context),
+      args: (custom.args ?? []).map(arg => expandPlaceholders(arg, context)),
+    };
     const quoted = (value: string): string => (custom.shell === "cmd" ? quoteCmd(value) : quotePowerShell(value));
     const args = (custom.args || []).map((arg) => quoted(expandPlaceholders(arg, context)));
     const commandBase = expandPlaceholders(custom.command, context);

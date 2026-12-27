@@ -21,6 +21,14 @@ export interface TextAnchor {
   suffix: string;
 }
 
+export interface AnnotationReply {
+  id: string;
+  text: string;
+  source?: string;
+  authorId?: string;
+  createdAt: string;
+}
+
 export interface AnnotationEntry {
   id: string;
   scope: AnnotationScope | string;
@@ -30,6 +38,7 @@ export interface AnnotationEntry {
   status?: string;
   tags?: string[];
   source?: string;
+  replies?: AnnotationReply[];
   createdAt: string;
   updatedAt: string;
 }

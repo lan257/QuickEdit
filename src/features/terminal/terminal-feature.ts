@@ -2,7 +2,10 @@ import "./terminal.css";
 import { invoke } from "@tauri-apps/api/core";
 import { Terminal } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
-import type { TerminalContext, TerminalOutputEvent, TerminalExitEvent, TerminalSession, TreeNode } from "../../core/types";
+import { bindTerminalClipboard } from "./terminal-clipboard";
+import type { TerminalContext, TerminalOutputEvent, TerminalExitEvent, TerminalSession as BaseSession, TreeNode } from "../../core/types";
+import { defaults, presets, profileDialog, toProfile, type Entry, type Profile } from "./profiles";
+type TerminalSession = Omit<BaseSession, "shell"> & { profile: Profile };
 import { basename, failureMessage, hasTauriRuntime } from "../../core/format";
 import { showToast } from "../../ui/toast";
 import {
@@ -49,6 +52,7 @@ function base64ToBytes(value: string): Uint8Array {
 
 export interface TerminalFeatureDeps {
   contextFor(target: TreeNode | null): Promise<TerminalContext>;
+  saveProfiles(rows: Entry[]): Promise<void>;
 }
 
 export interface TerminalFeature {
@@ -56,12 +60,33 @@ export interface TerminalFeature {
   fit(): void;
   openFor(target: TreeNode | null): Promise<void>;
   toggle(force?: boolean): Promise<void>;
-  runCommand(target: TreeNode | null, shell: "powershell" | "cmd", command: string, cwd: string): Promise<void>;
+  runCommand(target: TreeNode | null, shell: Entry['shell'], command: string, cwd: string, args?: string[]): Promise<void>;
+  setProfiles(rows: Entry[]): void;
   handleOutput(payload: TerminalOutputEvent): void;
   handleExit(payload: TerminalExitEvent): void;
 }
 
 export function createTerminalFeature(deps: TerminalFeatureDeps): TerminalFeature {
+  let rows = presets, profiles = defaults, preferred = defaults[0];
+  const detect = (programs: string[]) => invoke<(string|null)[]>('terminal_programs', {programs});
+  function setProfiles(next: Entry[]) {
+    rows = next;
+    profiles = rows.filter(p => !p.terminalHidden).map(toProfile);
+    preferred = profiles.find(p => p.id === rows.find(r => r.terminalDefault && !r.terminalHidden)?.id) ?? defaults[0];
+    const placeholder = new Option('新开会话…', '');
+    placeholder.disabled = true;
+    const options = profiles.map(p => new Option(p.name,p.id));
+    terminalShellSelect.replaceChildren(placeholder, ...options);
+    terminalAddButton.title = `新建 ${preferred.name} 会话`;
+    updateHeader();
+    if (hasTauriRuntime()) void detect(profiles.map(p => p.program)).then(paths => {
+      if (rows !== next) return;
+      options.forEach((opt,i) => {
+        opt.title = paths[i] ?? profiles[i].program;
+        if (!paths[i]) opt.text += ' · 未找到';
+      });
+    }).catch(() => {});
+  }
   let sessions: TerminalSession[] = [];
   let activeId: string | null = null;
   let visible = false;
@@ -101,8 +126,9 @@ export function createTerminalFeature(deps: TerminalFeatureDeps): TerminalFeatur
     const session = activeSession();
     terminalTitleElement.textContent = session ? `${session.title} · ${session.scopeLabel}` : "终端";
     terminalTitleElement.title = session?.cwd || session?.scopeLabel || "";
-    terminalShellSelect.disabled = terminalRestartButton.disabled = end.disabled = !session || busy(session);
-    if (session) terminalShellSelect.value = session.shell;
+    terminalRestartButton.disabled = end.disabled = !session || busy(session);
+    terminalShellSelect.disabled = !profiles.length;
+    terminalShellSelect.value = "";
     terminalStatusElement.dataset.state = session ? state(session) : "";
     terminalStatusElement.textContent = session ? session.status || (session.running ? "运行中" : "已退出") : "";
     count.textContent = String(sessions.length);
@@ -126,7 +152,7 @@ export function createTerminalFeature(deps: TerminalFeatureDeps): TerminalFeatur
       item.dataset.state = state(session);
       const main = document.createElement("button");
       main.type = "button";
-      main.title = `${session.title} · ${session.shell === "cmd" ? "cmd.exe" : "PowerShell"}\n${session.cwd || session.scopeLabel}`;
+      main.title = `${session.title} · ${session.profile.program}\n${session.cwd || session.scopeLabel}`;
       main.setAttribute("aria-pressed", String(session.id === activeId));
       main.className = "terminal-list-item-main";
       const title = document.createElement("span");
@@ -188,7 +214,8 @@ export function createTerminalFeature(deps: TerminalFeatureDeps): TerminalFeatur
       await invoke("terminal_spawn", {
         sessionId: processId,
         cwd: session.cwd,
-        shell: session.shell,
+        shell: session.profile.program,
+        args: session.profile.args,
         rows: session.terminal.rows,
         cols: session.terminal.cols,
       });
@@ -198,6 +225,7 @@ export function createTerminalFeature(deps: TerminalFeatureDeps): TerminalFeatur
     } catch (error) {
       session.processId = null;
       session.status = "启动失败";
+      session.terminal.writeln(failureMessage(error).replace(/[\x00-\x1f\x7f-\x9f]/g, " "));
       showToast(failureMessage(error), true);
     } finally {
       session.spawning = false;
@@ -220,7 +248,7 @@ export function createTerminalFeature(deps: TerminalFeatureDeps): TerminalFeatur
     session.status = "已退出";
   }
 
-  function createSession(context: TerminalContext): TerminalSession {
+  function createSession(context: TerminalContext, profile: Profile = defaults[0]): TerminalSession {
     sequence += 1;
     const host = document.createElement("div");
     host.className = "terminal-instance-host hidden";
@@ -238,11 +266,11 @@ export function createTerminalFeature(deps: TerminalFeatureDeps): TerminalFeatur
     const session: TerminalSession = {
       id: `terminal-${Date.now()}-${sequence}`,
       processId: null,
-      title: `终端 ${sequence}`,
+      title: `${profile.name} ${sequence}`,
       scopeKey: context.scopeKey,
       scopeLabel: context.scopeLabel,
       cwd: context.cwd,
-      shell: "powershell",
+      profile,
       terminal,
       fitAddon,
       host,
@@ -261,6 +289,8 @@ export function createTerminalFeature(deps: TerminalFeatureDeps): TerminalFeatur
       void invoke("terminal_resize", { sessionId: processId, rows, cols }).catch(() => undefined);
     });
     terminal.open(host);
+    bindTerminalClipboard(host, terminal, () =>
+      visible && activeId === session.id && session.running && !busy(session) ? session.processId : null);
     sessions.push(session);
     renderList();
     return session;
@@ -308,8 +338,8 @@ export function createTerminalFeature(deps: TerminalFeatureDeps): TerminalFeatur
   async function openFor(target: TreeNode | null): Promise<void> {
     try {
       const context = await deps.contextFor(target);
-      let session = sessions.find((item) => item.scopeKey === context.scopeKey);
-      if (!session) session = createSession(context);
+      let session = sessions.find((item) => item.scopeKey === context.scopeKey && item.profile === preferred);
+      if (!session) session = createSession(context, preferred);
       activate(session.id);
       await spawn(session);
       if (visible && activeId === session.id) session.terminal.focus();
@@ -318,10 +348,10 @@ export function createTerminalFeature(deps: TerminalFeatureDeps): TerminalFeatur
     }
   }
 
-  async function addManual(): Promise<void> {
+  async function addManual(profile = preferred, origin?: TerminalSession): Promise<void> {
     try {
-      const context = await deps.contextFor(null);
-      const session = createSession(context);
+      const context = origin || await deps.contextFor(null);
+      const session = createSession(context, profile);
       activate(session.id);
       await spawn(session);
       if (visible && activeId === session.id) session.terminal.focus();
@@ -345,7 +375,7 @@ export function createTerminalFeature(deps: TerminalFeatureDeps): TerminalFeatur
 
   // §3.4/§12: only ever invoked from an explicit user click. 每次运行都新建终端，
   // cwd 固定为脚本自身所在目录：复用旧终端会停在别的工作目录，相对路径必然出错。
-  async function runCommand(target: TreeNode | null, shell: "powershell" | "cmd", command: string, cwd: string): Promise<void> {
+  async function runCommand(target: TreeNode | null, shell: Entry['shell'], command: string, cwd: string, args: string[] = []): Promise<void> {
     try {
       const session = createSession({
         cwd: cwd || undefined,
@@ -353,11 +383,11 @@ export function createTerminalFeature(deps: TerminalFeatureDeps): TerminalFeatur
         scopeLabel: cwd ? basename(cwd) : "默认目录",
       });
       if (target?.name) session.title = `运行 ${target.name}`;
-      session.shell = shell;
+      session.profile = shell === 'direct' ? {id:'',name:session.title,program:command,args} : defaults.find(item => item.id === shell)!;
       activate(session.id);
       await spawn(session);
       const processId = session.processId;
-      if (!session.running || !processId) return;
+      if (shell === 'direct' || !session.running || !processId) return;
       renderList();
       // 新 shell 打印提示符需要时间，立刻写入会被初始化流程吞掉。
       window.setTimeout(() => {
@@ -416,13 +446,25 @@ export function createTerminalFeature(deps: TerminalFeatureDeps): TerminalFeatur
     }).observe(terminalPanelElement);
     terminalResizeHandle.addEventListener("dblclick", () => { terminalPanelElement.style.height = ""; });
     terminalAddButton.addEventListener("click", () => void addManual());
+    terminalAddButton.title = "新建 PowerShell 会话";
     terminalCloseButton.addEventListener("click", () => void setVisible(false));
     terminalRestartButton.addEventListener("click", () => void restart());
+    const picker = terminalShellSelect.parentElement!;
+    picker.title = "选择启动项，在当前目录新建会话";
+    terminalShellSelect.setAttribute("aria-label", picker.title);
+    const manage = document.createElement("button");
+    manage.id = "terminalProfilesButton";
+    manage.className = "terminal-btn";
+    manage.type = "button";
+    manage.title = "管理终端启动项";
+    manage.setAttribute("aria-label", manage.title);
+    manage.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h4m4 0h10M3 17h10m4 0h4"/><circle cx="9" cy="7" r="2"/><circle cx="15" cy="17" r="2"/></svg><span>启动项</span>';
+    picker.after(manage);
+    manage.onclick = () => profileDialog(rows, activeSession()?.profile.id || '', deps.saveProfiles, detect);
     terminalShellSelect.addEventListener("change", () => {
       const session = activeSession();
-      if (!session) return;
-      session.shell = terminalShellSelect.value === "cmd" ? "cmd" : "powershell";
-      void restart();
+      const profile = profiles.find(p => p.id === terminalShellSelect.value);
+      if (profile) void addManual(profile, session ?? undefined);
     });
     bindResizeDrag();
   }
@@ -452,5 +494,5 @@ export function createTerminalFeature(deps: TerminalFeatureDeps): TerminalFeatur
     renderList();
   }
 
-  return { bindEvents, fit, openFor, toggle, runCommand, handleOutput, handleExit };
+  return { bindEvents, fit, openFor, toggle, runCommand, setProfiles, handleOutput, handleExit };
 }

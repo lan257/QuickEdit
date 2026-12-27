@@ -1,5 +1,6 @@
 use std::collections::HashMap;
 use std::fs;
+use std::io::{self, Read};
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -195,12 +196,12 @@ pub fn track(root: &Path, id: &str, paths: Vec<String>) -> CommandResult<ChangeS
         let path_text = target.to_string_lossy().into_owned();
         let metadata = match fs::metadata(&target) {
             Ok(value) if value.is_file() => Some(value),
-            _ => None,
+            Ok(_) => None,
+            Err(error) if error.kind() == io::ErrorKind::NotFound => None,
+            Err(error) => return Err(io_error("STAT_FAILED", &target, error)),
         };
         let record = match metadata {
             Some(value) => {
-                let bytes =
-                    fs::read(&target).map_err(|error| io_error("READ_FAILED", &target, error))?;
                 let slot = next_slot;
                 next_slot += 1;
                 let blob = blob_path(root, id, slot);
@@ -208,8 +209,7 @@ pub fn track(root: &Path, id: &str, paths: Vec<String>) -> CommandResult<ChangeS
                     fs::create_dir_all(parent)
                         .map_err(|error| io_error("CREATE_DIR_FAILED", parent, error))?;
                 }
-                fs::write(&blob, &bytes)
-                    .map_err(|error| io_error("WRITE_FAILED", &blob, error))?;
+                copy_contents(&target, &blob, value.len())?;
                 BaselineRecord {
                     path: path_text,
                     slot: Some(slot),
@@ -246,15 +246,82 @@ pub fn track(root: &Path, id: &str, paths: Vec<String>) -> CommandResult<ChangeS
     Ok(set)
 }
 
-fn as_text(bytes: &[u8]) -> Option<String> {
-    if bytes.is_empty() || bytes.len() as u64 > TEXT_LIMIT {
-        return if bytes.is_empty() {
-            Some(String::new())
-        } else {
-            None
-        };
+fn copy_contents(source: &Path, target: &Path, expected: u64) -> CommandResult<()> {
+    let input = fs::File::open(source).map_err(|error| io_error("READ_FAILED", source, error))?;
+    let metadata = input.metadata().map_err(|error| io_error("STAT_FAILED", source, error))?;
+    if !metadata.is_file() || metadata.len() != expected {
+        return Err(command_error("SIZE_MISMATCH", format!("文件大小与记录不符: {}", source.display())));
     }
-    std::str::from_utf8(bytes).ok().map(|value| value.to_string())
+    // 复制和长度核对都成功后才替换目标，避免中途读取失败截断用户文件。
+    let resolved;
+    let target = if target.is_symlink() {
+        resolved = target.canonicalize().map_err(|error| io_error("WRITE_FAILED", target, error))?;
+        resolved.as_path()
+    } else {
+        target
+    };
+    let permissions = match fs::metadata(target) {
+        Ok(existing) if existing.permissions().readonly() => {
+            return Err(command_error("WRITE_FAILED", format!("目标文件只读: {}", target.display())));
+        }
+        Ok(existing) => Some(existing.permissions()),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => None,
+        Err(error) => return Err(io_error("STAT_FAILED", target, error)),
+    };
+    let temp = target.with_file_name(format!(".quickedit-{}.tmp", new_change_set_id()));
+    let mut output = fs::File::create_new(&temp).map_err(|error| io_error("WRITE_FAILED", &temp, error))?;
+    let result = (|| {
+        if let Some(permissions) = permissions {
+            output.set_permissions(permissions).map_err(|error| io_error("WRITE_FAILED", target, error))?;
+        }
+        let copied = io::copy(&mut input.take(expected.saturating_add(1)), &mut output)
+            .map_err(|error| io_error("COPY_FAILED", target, error))?;
+        if copied != expected {
+            return Err(command_error("SIZE_MISMATCH", format!("复制时文件大小发生变化: {}", source.display())));
+        }
+        drop(output);
+        fs::rename(&temp, target).map_err(|error| io_error("WRITE_FAILED", target, error))
+    })();
+    if result.is_err() {
+        let _ = fs::remove_file(temp);
+    }
+    result
+}
+
+// 元数据用于快速跳过大文件，读取上限同时覆盖查询后文件继续增长的情况。
+fn small_bytes(path: &Path, size: u64) -> io::Result<Vec<u8>> {
+    if size > TEXT_LIMIT {
+        return Err(io::Error::other("文件超过文本比较上限。"));
+    }
+    let file = fs::File::open(path)?;
+    let mut bytes = Vec::with_capacity(size as usize + 1);
+    file.take(size + 1).read_to_end(&mut bytes)?;
+    if bytes.len() as u64 != size {
+        return Err(io::Error::other("读取时文件大小发生变化。"));
+    }
+    Ok(bytes)
+}
+
+fn diff_text(path: &Path) -> Option<String> {
+    let bytes = small_bytes(path, fs::metadata(path).ok()?.len()).ok()?;
+    String::from_utf8(bytes).ok()
+}
+
+fn same_contents(before: &Path, after: &Path) -> io::Result<bool> {
+    let mut left = fs::File::open(before)?;
+    let mut right = fs::File::open(after)?;
+    let mut a = vec![0; 64 * 1024];
+    let mut b = vec![0; a.len()];
+    loop {
+        let n = left.read(&mut a)?;
+        if n == 0 {
+            return Ok(right.read(&mut b[..1])? == 0);
+        }
+        right.read_exact(&mut b[..n])?;
+        if a[..n] != b[..n] {
+            return Ok(false);
+        }
+    }
 }
 
 /// 行级增减数：按行内容做多重集比较，稳定且不受顺序影响。
@@ -291,47 +358,49 @@ pub fn capture(root: &Path, id: &str) -> CommandResult<ChangeSet> {
     let mut changes = Vec::with_capacity(baseline.records.len());
     for record in &baseline.records {
         let target = path_from_string(&record.path)?;
-        let current = fs::read(&target).ok();
-        let kind = match (record.existed, &current) {
+        let current = match fs::metadata(&target) {
+            Ok(value) => Some(value.len()),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => None,
+            Err(error) => return Err(io_error("STAT_FAILED", &target, error)),
+        };
+        let after_size = current.unwrap_or_default();
+        let blob = record.slot.map(|slot| blob_path(root, id, slot));
+        if record.existed != blob.is_some() {
+            return Err(command_error("READ_FAILED", "文件基线记录不完整。"));
+        }
+        let (equal, delta) = if record.size.max(after_size) <= TEXT_LIMIT {
+            let read_side = |path: Option<&Path>, size: u64| match path {
+                Some(path) => small_bytes(path, size).map_err(|error| io_error("READ_FAILED", path, error)),
+                None => Ok(Vec::new()),
+            };
+            let before = read_side(blob.as_deref(), record.size)?;
+            let after = read_side(current.map(|_| target.as_path()), after_size)?;
+            let equal = before == after;
+            let delta = match (std::str::from_utf8(&before), std::str::from_utf8(&after)) {
+                (Ok(left), Ok(right)) => Some(if equal { (0, 0) } else { line_delta(left, right) }),
+                _ => None,
+            };
+            (equal, delta)
+        } else if let (Some(path), Some(size)) = (&blob, current) {
+            let equal = size == record.size
+                && same_contents(path, &target).map_err(|error| io_error("READ_FAILED", &target, error))?;
+            (equal, None)
+        } else {
+            (false, None)
+        };
+        let kind = match (record.existed, current) {
             (true, None) => FileChangeKind::Deleted,
             (false, Some(_)) => FileChangeKind::Added,
-            (true, Some(bytes)) => {
-                let before = fs::read(blob_path(root, id, record.slot.unwrap_or_default()))
-                    .unwrap_or_default();
-                if before == *bytes {
-                    FileChangeKind::Unchanged
-                } else {
-                    FileChangeKind::Modified
-                }
-            }
-            (false, None) => FileChangeKind::Unchanged,
+            (true, Some(_)) if !equal => FileChangeKind::Modified,
+            _ => FileChangeKind::Unchanged,
         };
-        let before_bytes = record
-            .slot
-            .map(|slot| fs::read(blob_path(root, id, slot)).unwrap_or_default())
-            .unwrap_or_default();
-        let after_bytes = current.clone().unwrap_or_default();
-        let before_text = if record.existed {
-            as_text(&before_bytes)
-        } else {
-            Some(String::new())
-        };
-        let after_text = if current.is_some() {
-            as_text(&after_bytes)
-        } else {
-            Some(String::new())
-        };
-        let text_diffable = before_text.is_some() && after_text.is_some();
-        let (added_lines, removed_lines) = if text_diffable {
-            line_delta(&before_text.unwrap_or_default(), &after_text.unwrap_or_default())
-        } else {
-            (0, 0)
-        };
+        let text_diffable = delta.is_some();
+        let (added_lines, removed_lines) = delta.unwrap_or_default();
         changes.push(FileChange {
             path: record.path.clone(),
             kind,
             before_size: record.size,
-            after_size: after_bytes.len() as u64,
+            after_size,
             added_lines,
             removed_lines,
             text_diffable,
@@ -352,11 +421,8 @@ pub fn diff_texts(root: &Path, id: &str, path: &str) -> CommandResult<(Option<St
         .iter()
         .find(|record| record.path == path)
         .ok_or_else(|| command_error("FILE_NOT_TRACKED", format!("本轮没有跟踪 {path}。")))?;
-    let before = record
-        .slot
-        .and_then(|slot| fs::read(blob_path(root, id, slot)).ok())
-        .and_then(|bytes| as_text(&bytes));
-    let after = fs::read(path_from_string(path)?).ok().and_then(|bytes| as_text(&bytes));
+    let before = record.slot.and_then(|slot| diff_text(&blob_path(root, id, slot)));
+    let after = diff_text(&path_from_string(path)?);
     Ok((before, after))
 }
 
@@ -401,9 +467,7 @@ pub fn reject(root: &Path, id: &str, reason: Option<String>) -> CommandResult<Ch
         let target = path_from_string(&record.path)?;
         match (record.existed, record.slot) {
             (true, Some(slot)) => {
-                let bytes = fs::read(blob_path(root, id, slot))
-                    .map_err(|error| io_error("READ_FAILED", &blob_path(root, id, slot), error))?;
-                fs::write(&target, bytes).map_err(|error| io_error("WRITE_FAILED", &target, error))?;
+                copy_contents(&blob_path(root, id, slot), &target, record.size)?;
             }
             (false, _) => {
                 if target.exists() {
@@ -548,5 +612,98 @@ mod tests {
         let (before, after) = diff_texts(&root, &set.id, &file.to_string_lossy()).unwrap();
         assert_eq!(before.unwrap(), "a\nb\n");
         assert_eq!(after.unwrap(), "a\nb\nc\n");
+    }
+
+    #[test]
+    fn large_files_compare_the_last_byte_and_restore_the_whole_baseline() {
+        let temp = TempDir::new("large");
+        let root = &temp.0;
+        let file = root.join("large.txt");
+        let path = file.to_string_lossy().into_owned();
+        let original = vec![b'a'; TEXT_LIMIT as usize + 1];
+        fs::write(&file, &original).unwrap();
+        let same = begin(root, "agent", None, vec![path.clone()]).unwrap();
+        let captured = capture(root, &same.id).unwrap();
+        assert_eq!(captured.files[0].kind, FileChangeKind::Unchanged);
+        assert!(!captured.files[0].text_diffable);
+        approve(root, &same.id).unwrap();
+
+        let set = begin(root, "agent", None, vec![path.clone()]).unwrap();
+        let mut edited = original.clone();
+        *edited.last_mut().unwrap() = b'b';
+        fs::write(&file, edited).unwrap();
+        let captured = capture(root, &set.id).unwrap();
+        let change = &captured.files[0];
+        assert_eq!(change.kind, FileChangeKind::Modified);
+        assert_eq!((change.before_size, change.after_size), (TEXT_LIMIT + 1, TEXT_LIMIT + 1));
+        assert!(!change.text_diffable);
+        assert_eq!((change.added_lines, change.removed_lines), (0, 0));
+        assert_eq!(diff_texts(root, &set.id, &path).unwrap(), (None, None));
+        reject(root, &set.id, None).unwrap();
+        assert_eq!(fs::read(&file).unwrap(), original);
+    }
+
+    #[test]
+    fn large_added_and_deleted_files_roll_back_without_text_diffs() {
+        let temp = TempDir::new("large-add-delete");
+        let root = &temp.0;
+        let old = root.join("old.bin");
+        let new = root.join("new.bin");
+        let original = vec![0xff; TEXT_LIMIT as usize + 1];
+        fs::write(&old, &original).unwrap();
+        let paths = vec![old.to_string_lossy().into_owned(), new.to_string_lossy().into_owned()];
+        let set = begin(root, "agent", None, paths).unwrap();
+        fs::rename(&old, &new).unwrap();
+        let captured = capture(root, &set.id).unwrap();
+        assert_eq!(captured.files[0].kind, FileChangeKind::Deleted);
+        assert_eq!(captured.files[0].after_size, 0);
+        assert_eq!(captured.files[1].kind, FileChangeKind::Added);
+        assert_eq!(captured.files[1].after_size, TEXT_LIMIT + 1);
+        assert!(captured.files.iter().all(|change| !change.text_diffable));
+        reject(root, &set.id, None).unwrap();
+        assert_eq!(fs::read(&old).unwrap(), original);
+        assert!(!new.exists());
+    }
+
+    #[test]
+    fn diff_limits_each_side_independently_and_preserves_binary_changes() {
+        let temp = TempDir::new("bounds");
+        let root = &temp.0;
+        let file = root.join("bounds.txt");
+        let path = file.to_string_lossy().into_owned();
+        let text = "a".repeat(TEXT_LIMIT as usize);
+        write(&file, &text);
+        let set = begin(root, "agent", None, vec![path.clone()]).unwrap();
+        write(&file, &format!("{text}b"));
+        let captured = capture(root, &set.id).unwrap();
+        assert_eq!(captured.files[0].kind, FileChangeKind::Modified);
+        assert!(!captured.files[0].text_diffable);
+        assert_eq!(diff_texts(root, &set.id, &path).unwrap(), (Some(text), None));
+        approve(root, &set.id).unwrap();
+
+        fs::write(&file, [0xff, 1]).unwrap();
+        let binary = begin(root, "agent", None, vec![path.clone()]).unwrap();
+        fs::write(&file, [0xff, 2]).unwrap();
+        let captured = capture(root, &binary.id).unwrap();
+        assert_eq!(captured.files[0].kind, FileChangeKind::Modified);
+        assert!(!captured.files[0].text_diffable);
+        assert_eq!(diff_texts(root, &binary.id, &path).unwrap(), (None, None));
+        reject(root, &binary.id, None).unwrap();
+        assert_eq!(fs::read(&file).unwrap(), [0xff, 1]);
+    }
+
+    #[test]
+    fn truncated_baseline_does_not_overwrite_target_or_finalize_rejection() {
+        let temp = TempDir::new("truncated");
+        let root = &temp.0;
+        let file = root.join("keep.txt");
+        write(&file, "original");
+        let set = begin(root, "agent", None, vec![file.to_string_lossy().into_owned()]).unwrap();
+        write(&file, "edited");
+        capture(root, &set.id).unwrap();
+        write(&blob_path(root, &set.id, 0), "o");
+        assert_eq!(reject(root, &set.id, None).unwrap_err().code, "SIZE_MISMATCH");
+        assert_eq!(fs::read_to_string(&file).unwrap(), "edited");
+        assert_eq!(read_changeset(root, &set.id).unwrap().status, ChangeSetStatus::Pending);
     }
 }

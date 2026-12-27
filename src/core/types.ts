@@ -3,8 +3,8 @@ import type { FitAddon } from "@xterm/addon-fit";
 
 export type NodeKind = "docs" | "workspace" | "folder" | "file";
 export type HandlerKind = "text" | "xlsx" | "pdf" | "docx" | "future";
-export type MarkdownViewMode = "edit" | "preview";
-export type ThemeMode = "light" | "dark" | "system";
+export type MarkdownViewMode = "edit" | "preview" | "split";
+export type ThemeMode = "light" | "paper" | "dark" | "night" | "system";
 export type TerminalShell = "powershell" | "cmd";
 
 export interface FileMetadata {
@@ -55,13 +55,7 @@ export interface TextDocument {
   modifiedTime: number;
 }
 
-export interface RunnerConfig {
-  name: string;
-  extensions: string[];
-  shell: "powershell" | "cmd";
-  command: string;
-  args?: string[];
-}
+export type RunnerConfig = import('../features/runners/runner-service').RunnerConfig;
 
 export interface AppConfig {
   version: number;
@@ -77,6 +71,7 @@ export interface AppConfig {
   };
   annotations: {
     enabled: boolean;
+    markdownInline: boolean;
     extension: string;
   };
   workspace: {
@@ -90,6 +85,8 @@ export interface AppConfig {
     theme: ThemeMode;
   };
   runners: RunnerConfig[];
+  profilesInitialized?: boolean;
+  systemPresetsOnly?: boolean;
 }
 
 export interface WorkspaceReference {
@@ -181,7 +178,7 @@ export const fallbackConfig: AppConfig = {
     pdf: { enabled: true, extensions: [".pdf"] },
     docx: { enabled: true, extensions: [".docx"] },
   },
-  annotations: { enabled: true, extension: ".qnote" },
+  annotations: { enabled: true, extension: ".qnote", markdownInline: false },
   workspace: { restoreLastSession: true },
   shell: { contextMenu: true, openWith: true },
   appearance: { theme: "light" },

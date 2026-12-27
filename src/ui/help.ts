@@ -1,10 +1,62 @@
+import { invoke } from "@tauri-apps/api/core";
 import helpMarkdown from "../QuickEdit_Config_Help.md?raw";
+import { failureMessage } from "../core/format";
+import { collectTextMatches } from "../editor/find-matches";
+import { PreviewFind } from "../editor/find-preview";
 import { markdownRenderer } from "../features/markdown/preview";
-import { helpCloseButton, helpContentElement as article, helpOverlayElement as overlay, logoButton } from "./elements";
+import { $, helpCloseButton, helpContentElement as article, helpOverlayElement as overlay, logoButton } from "./elements";
 import "./help.css";
 
+const search = $<HTMLInputElement>("#helpSearch");
+const prev = $<HTMLButtonElement>("#helpPrev");
+const next = $<HTMLButtonElement>("#helpNext");
+const count = $("#helpCount");
+const exportButton = $<HTMLButtonElement>("#helpExport");
+const notice = $("#helpNotice");
 let previousFocus: HTMLElement | null = null;
-let initialized = false;
+let finder: PreviewFind;
+let total = 0;
+let currentMatch = 0;
+let noticeTimer = 0;
+
+function stepMatch(delta: number): void {
+  if (!total) return;
+  currentMatch = (currentMatch + delta + total) % total;
+  count.textContent = `${currentMatch + 1} / ${total}`;
+  finder.select(currentMatch);
+}
+
+function findHelp(): void {
+  const query = search.value.trim();
+  const matches = collectTextMatches(finder.text, query, false, finder.text.length);
+  total = matches.length;
+  currentMatch = 0;
+  prev.disabled = next.disabled = !total;
+  if (total) {
+    finder.mark(matches);
+    stepMatch(0);
+  } else {
+    finder.clear();
+    count.textContent = query ? "无结果" : "";
+  }
+}
+
+async function exportHelp(): Promise<void> {
+  exportButton.disabled = true;
+  window.clearTimeout(noticeTimer);
+  notice.classList.add("hidden");
+  try {
+    const path = await invoke<string | null>("export_help");
+    if (!path) return;
+    notice.textContent = `帮助已导出至 ${path}`;
+    noticeTimer = window.setTimeout(() => notice.classList.add("hidden"), 4000);
+  } catch (error) {
+    notice.textContent = `导出失败，${failureMessage(error)}`;
+  } finally {
+    exportButton.disabled = false;
+  }
+  notice.classList.remove("hidden");
+}
 
 function prepareHelp(): void {
   article.innerHTML = markdownRenderer.render(helpMarkdown);
@@ -12,6 +64,11 @@ function prepareHelp(): void {
   article.querySelector("h1")?.remove();
   article.tabIndex = 0;
   article.setAttribute("aria-label", "帮助正文");
+  finder = new PreviewFind(article, article, "quickedit-help");
+  search.addEventListener("input", findHelp);
+  prev.onclick = () => stepMatch(-1);
+  next.onclick = () => stepMatch(1);
+  exportButton.onclick = exportHelp;
   const nav = document.createElement("nav");
   nav.className = "help-toc";
   nav.setAttribute("aria-label", "帮助目录");
@@ -56,30 +113,44 @@ function prepareHelp(): void {
   helpCloseButton.addEventListener("click", closeHelp);
   overlay.addEventListener("click", event => { if (event.target === overlay) closeHelp(); });
   overlay.addEventListener("keydown", event => {
+    if (event.isComposing) return;
+    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "f") {
+      event.preventDefault();
+      search.focus();
+      search.select();
+      return;
+    }
+    if (event.key === "F3" || (event.key === "Enter" && event.target === search)) {
+      event.preventDefault();
+      stepMatch(event.shiftKey ? -1 : 1);
+      return;
+    }
     if (event.key !== "Tab") return;
-    if (event.shiftKey && event.target === helpCloseButton) {
+    if (event.shiftKey && event.target === search) {
       event.preventDefault();
       article.focus({ preventScroll: true });
     } else if (!event.shiftKey && event.target === article) {
       event.preventDefault();
-      helpCloseButton.focus();
+      search.focus();
     }
   });
-  initialized = true;
 }
 
 export function openHelp(): void {
   if (!overlay.classList.contains("hidden")) return;
-  if (!initialized) prepareHelp();
+  if (!finder) prepareHelp();
   previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
   overlay.classList.remove("hidden");
   article.scrollTop = 0;
-  article.focus({ preventScroll: true });
+  search.focus({ preventScroll: true });
 }
 
 export function closeHelp(): void {
   if (overlay.classList.contains("hidden")) return;
   overlay.classList.add("hidden");
+  search.value = "";
+  findHelp();
+  notice.classList.add("hidden");
   const target = previousFocus?.getClientRects().length && previousFocus !== document.body ? previousFocus : logoButton;
   target.focus({ preventScroll: true });
   previousFocus = null;

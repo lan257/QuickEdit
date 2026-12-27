@@ -1,9 +1,13 @@
 import type { AnnotationEntry, ResolvedAnnotation } from "../types";
+import { annotationPath, isOwnReply } from "../annotation-service";
+import './replies.css';
 
 export interface PanelCallbacks {
   onActivate: (id: string) => void;
   onEdit: (id: string) => void;
   onDelete: (id: string) => void;
+  onReply: (id: string, text: string) => Promise<boolean>;
+  onDeleteReply: (id: string, replyId: string) => Promise<boolean>;
   onToggleStatus: (id: string) => void;
   onToggleTagFilter: (tag: string) => void;
 }
@@ -33,6 +37,106 @@ function relativeTime(iso: string): string {
   const days = Math.floor(hours / 24);
   if (days < 30) return `${days} 天前`;
   return new Intl.DateTimeFormat("zh-CN", { dateStyle: "medium", timeStyle: "short" }).format(new Date(time));
+}
+
+function confirmRemoval(message: string, excerpt: string, remove: () => void) {
+  const path = annotationPath();
+  const box = document.createElement('dialog');
+  box.className = 'note-reply-dialog note-confirm';
+  box.setAttribute('aria-label', message);
+  box.innerHTML = `<strong></strong><blockquote></blockquote>
+    <footer><button type="button" class="btn note-cancel" autofocus>取消</button>
+    <button type="button" class="btn note-confirm-delete">删除</button></footer>`;
+  box.querySelector('strong')!.textContent = message;
+  box.querySelector('blockquote')!.textContent = excerpt;
+  box.querySelector<HTMLButtonElement>('.note-cancel')!.onclick = () => box.close();
+  box.querySelector<HTMLButtonElement>('.note-confirm-delete')!.onclick = () => {
+    box.close();
+    if (path && annotationPath() === path) remove();
+  };
+  box.onclose = () => box.remove();
+  document.body.append(box);
+  box.showModal();
+}
+
+function composeReply(entry: AnnotationEntry, callbacks: PanelCallbacks) {
+  const path = annotationPath();
+  const box = document.createElement('dialog');
+  box.className = 'note-reply-dialog';
+  box.setAttribute('aria-label', '回复批注');
+  box.innerHTML = `<strong>回复批注</strong><blockquote></blockquote>
+    <textarea class="note-reply-input" rows="4" aria-label="回复内容" placeholder="写下回复…"></textarea>
+    <small role="status">仅保存到独立批注文件，正文不变。</small>
+    <footer><small>Ctrl + Enter 发送</small><button class="btn note-reply-cancel">取消</button><button class="btn primary note-reply-send" disabled>发送回复</button></footer>`;
+  box.querySelector('blockquote')!.textContent = entry.text;
+  const input = box.querySelector('textarea')!;
+  const send = box.querySelector<HTMLButtonElement>('.note-reply-send')!;
+  const cancel = box.querySelector<HTMLButtonElement>('.note-reply-cancel')!;
+  const status = box.querySelector('small')!;
+  cancel.onclick = () => box.close();
+  box.oncancel = event => { if (input.readOnly) event.preventDefault(); };
+  box.onclose = () => box.remove();
+  input.oninput = () => { send.disabled = !input.value.trim(); };
+  input.onkeydown = event => {
+    if (event.ctrlKey && event.key === 'Enter' && !event.isComposing) {
+      event.preventDefault();
+      send.click();
+    }
+  };
+  send.onclick = async () => {
+    if (!path || path !== annotationPath()) {
+      status.textContent = '文件已切换，请复制内容后回到原文件回复。';
+      return;
+    }
+    send.disabled = cancel.disabled = input.readOnly = true;
+    const saved = await callbacks.onReply(entry.id, input.value).catch(() => false);
+    if (saved) { box.close(); return; }
+    status.textContent = '回复未保存，请稍后重试。';
+    send.disabled = cancel.disabled = input.readOnly = false;
+    input.focus();
+  };
+  document.body.append(box);
+  box.showModal();
+  input.focus();
+}
+
+function renderReplies(card: HTMLElement, entry: AnnotationEntry, callbacks: PanelCallbacks) {
+  if (!entry.replies?.length) return;
+  const thread = document.createElement('div');
+  thread.className = 'note-replies';
+  for (const reply of entry.replies) {
+    if (typeof reply?.text !== 'string') continue;
+    const row = document.createElement('div');
+    row.className = 'note-reply-item';
+    row.dataset.replyId = reply.id;
+    const mine = isOwnReply(reply);
+    const meta = document.createElement('div');
+    meta.className = 'note-reply-meta';
+    meta.textContent = mine ? '我' : reply.source === 'agent' ? 'Agent' : '其他用户';
+    if (typeof reply.createdAt === 'string' && reply.createdAt) {
+      const stamp = document.createElement('time');
+      stamp.title = reply.createdAt;
+      stamp.textContent = relativeTime(reply.createdAt);
+      meta.append(stamp);
+    }
+    if (mine && reply.id) {
+      const remove = document.createElement('button');
+      remove.type = 'button';
+      remove.className = 'note-reply-remove';
+      remove.textContent = '删除回复';
+      remove.onclick = event => {
+        event.stopPropagation();
+        confirmRemoval('删除这条回复？原批注和其他回复将保留。', reply.text,
+          () => void callbacks.onDeleteReply(entry.id, reply.id));
+      };
+      meta.append(remove);
+    }
+    const body = document.createElement('div');
+    body.textContent = reply.text;
+    row.append(meta, body);
+    thread.append(row);
+  }
+  if (thread.childElementCount) card.append(thread);
 }
 
 const resolutionNotice: Record<string, string> = {
@@ -128,6 +232,7 @@ export function renderAnnotationPanel(params: PanelParams): void {
       card.append(notice);
     }
 
+    renderReplies(card, entry, callbacks);
     const foot = document.createElement("div");
     foot.className = "note-foot";
     const time = document.createElement("span");
@@ -157,9 +262,18 @@ export function renderAnnotationPanel(params: PanelParams): void {
     remove.textContent = "删除";
     remove.addEventListener("click", (event) => {
       event.stopPropagation();
-      callbacks.onDelete(entry.id);
+      confirmRemoval(entry.replies?.length ? `删除这条批注和全部 ${entry.replies.length} 条回复？` : '删除这条批注？',
+        entry.text, () => callbacks.onDelete(entry.id));
     });
-    actions.append(toggle, edit, remove);
+    const reply = document.createElement('button');
+    reply.type = 'button';
+    reply.className = 'note-reply';
+    reply.textContent = '回复';
+    reply.onclick = event => {
+      event.stopPropagation();
+      composeReply(entry, callbacks);
+    };
+    actions.append(reply, toggle, edit, remove);
     foot.append(time, actions);
     card.append(foot);
     listElement.append(card);

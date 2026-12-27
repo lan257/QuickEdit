@@ -1,6 +1,7 @@
 use std::io::Write;
 use std::path::PathBuf;
 use tauri::AppHandle;
+mod program;
 
 use crate::error::{command_error, CommandResult};
 use crate::models::terminal::{
@@ -28,11 +29,9 @@ pub fn launch_terminal(cwd: Option<String>) -> CommandResult<()> {
         use std::os::windows::process::CommandExt;
         use std::process::Command;
         const CREATE_NEW_CONSOLE: u32 = 0x0000_0010;
-        Command::new("cmd.exe")
-            .arg("/K")
-            .arg("cd")
+        Command::new(program::system_program("cmd"))
             .arg("/d")
-            .arg(working_dir.as_os_str())
+            .current_dir(&working_dir)
             .creation_flags(CREATE_NEW_CONSOLE)
             .spawn()
             .map_err(|error| command_error("TERMINAL_LAUNCH_FAILED", error.to_string()))?;
@@ -46,16 +45,25 @@ pub fn launch_terminal(cwd: Option<String>) -> CommandResult<()> {
 }
 
 #[tauri::command]
+pub async fn terminal_programs(programs: Vec<String>) -> Vec<Option<String>> {
+    let dirs = program::search_dirs(PathBuf::new().as_path());
+    programs.iter().map(|p| program::resolve(p, &dirs).ok()
+        .filter(|path| path.exists() || path.parent().is_some_and(|d| d.ends_with("WindowsApps")))
+        .map(|path| path.to_string_lossy().into_owned())).collect()
+}
+
+#[tauri::command]
 pub fn terminal_spawn(
     app: AppHandle,
     state: tauri::State<'_, TerminalState>,
     session_id: String,
     cwd: Option<String>,
     shell: Option<String>,
+    args: Option<Vec<String>>,
     rows: Option<u16>,
     cols: Option<u16>,
 ) -> CommandResult<()> {
-    use portable_pty::{native_pty_system, CommandBuilder, PtySize};
+    use portable_pty::{native_pty_system, PtySize};
     use tauri::Emitter;
 
     let session_id = session_id.trim().to_string();
@@ -67,17 +75,13 @@ pub fn terminal_spawn(
         .as_deref()
         .map(str::trim)
         .filter(|value| !value.is_empty())
-        .unwrap_or("powershell")
-        .to_ascii_lowercase();
-    let program = match shell_name.as_str() {
-        "cmd" => "cmd.exe",
-        _ => "powershell.exe",
-    };
+        .unwrap_or("powershell");
+    let command = program::build_command(shell_name, args.as_deref().unwrap_or_default(), &working_dir)?;
 
     {
-        let mut sessions = lock_terminal_state(&state.sessions);
-        if let Some(mut previous) = sessions.remove(&session_id) {
-            previous.shutdown();
+        let sessions = lock_terminal_state(&state.sessions);
+        if sessions.contains_key(&session_id) {
+            return Err(command_error("TERMINAL_SESSION_INVALID", "终端会话已经在运行。"));
         }
     }
 
@@ -90,12 +94,10 @@ pub fn terminal_spawn(
     let pair = native_pty_system()
         .openpty(size)
         .map_err(|error| command_error("TERMINAL_SPAWN_FAILED", error.to_string()))?;
-    let mut command = CommandBuilder::new(program);
-    command.cwd(&working_dir);
     let child = pair
         .slave
         .spawn_command(command)
-        .map_err(|error| command_error("TERMINAL_SPAWN_FAILED", error.to_string()))?;
+        .map_err(|error| command_error("TERMINAL_SPAWN_FAILED", format!("无法启动 {shell_name}，请检查程序路径和权限。{error}")))?;
     let killer = child.clone_killer();
     let mut reader = pair
         .master
@@ -106,6 +108,9 @@ pub fn terminal_spawn(
         .take_writer()
         .map_err(|error| command_error("TERMINAL_SPAWN_FAILED", error.to_string()))?;
     drop(pair.slave);
+
+    let handles = state.sessions.clone();
+    lock_terminal_state(&handles).insert(session_id.clone(), TerminalSession { writer, master: pair.master, killer });
 
     let emit_app = app.clone();
     let emit_session_id = session_id.clone();
@@ -122,17 +127,16 @@ pub fn terminal_spawn(
                         data: base64::engine::general_purpose::STANDARD.encode(&buffer[..size]),
                     };
                     if emit_app.emit("terminal-output", payload).is_err() {
-                        return;
+                        break;
                     }
                 }
                 Err(_) => break,
             }
         }
+        lock_terminal_state(&handles).remove(&emit_session_id);
         let _ = emit_app.emit("terminal-exit", TerminalExitEvent { session_id: emit_session_id });
     });
 
-    let mut sessions = lock_terminal_state(&state.sessions);
-    sessions.insert(session_id, TerminalSession { writer, master: pair.master, killer });
     Ok(())
 }
 

@@ -1,0 +1,23 @@
+{
+  "version": 2,
+  "target": {
+    "name": "03-每日明细.csv",
+    "size": 253,
+    "modifiedTime": 1798298757542
+  },
+  "updatedAt": "2026-12-26T15:27:21.547Z",
+  "annotations": [
+    {
+      "id": "98146c1c-a0c7-4c50-a7c4-5f0b71840877",
+      "scope": "general",
+      "status": "resolved",
+      "tags": [
+        "3.3"
+      ],
+      "source": "agent",
+      "text": "[Agent: Codex, 2026-12-26] 按报名简报中的七个每日新增数计算累计报名和剩余名额，保留逐日核算依据。",
+      "createdAt": "2026-12-26T15:27:21.547Z",
+      "updatedAt": "2026-12-26T15:27:21.547Z"
+    }
+  ]
+}

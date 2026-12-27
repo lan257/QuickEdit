@@ -39,6 +39,8 @@ pub struct AnnotationEntry {
     pub tags: Option<Vec<String>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub source: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub replies: Option<Vec<serde_json::Value>>,
     pub text: String,
     pub created_at: String,
     pub updated_at: String,
@@ -54,6 +56,7 @@ impl Default for AnnotationEntry {
             status: None,
             tags: None,
             source: None,
+            replies: None,
             text: String::new(),
             created_at: String::new(),
             updated_at: String::new(),
@@ -100,6 +103,21 @@ pub fn now_iso8601() -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn annotation_roundtrip_preserves_replies_and_legacy_absence() {
+        let raw = serde_json::json!({"annotations": [
+            {"id":"old","text":"旧批注"},
+            {"id":"new","text":"问题","replies":[
+                {"id":"a","text":"回答","authorId":"local","source":"user","createdAt":"2026-12-27T00:00:00Z"},
+                {"id":"b","text":"备注","source":"agent","extra":{"ref":5}}
+            ]}
+        ]});
+        let doc: AnnotationDocument = serde_json::from_value(raw.clone()).unwrap();
+        let saved = serde_json::to_value(doc).unwrap();
+        assert!(saved["annotations"][0].get("replies").is_none());
+        assert_eq!(saved["annotations"][1]["replies"], raw["annotations"][1]["replies"]);
+    }
 
     #[test]
     fn accepts_legacy_qnote_target_string_and_serializes_object() {

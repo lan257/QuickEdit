@@ -1,0 +1,47 @@
+#markdownModeBar.markdown-mode-bar { container:md-toolbar / inline-size; padding:5px 11px }
+#markdownModeBar #markdownActions,#markdownViewControls { display:flex; align-items:center; flex-wrap:wrap; min-width:0 }
+#markdownViewControls { margin-left:auto; gap:6px; justify-content:flex-end }
+#markdownModeBar #mdOutlinePin[hidden] { display:none }
+#markdownModeBar #mdOutlinePin:not([hidden]) { padding:4px 5px; display:grid; place-items:center; margin-left:-4px }
+@container md-toolbar (max-width:690px) {
+  #markdownBarLabel { display:none }
+  #markdownModeBar button:not(.mode-tab) { padding-inline:6px }
+  #markdownViewControls { gap:2px }
+}
+@container md-toolbar (max-width:520px) {
+  #markdownModeBar :is(#markdownActions,#markdownViewControls) button { padding-inline:4px }
+  #markdownModeTabs { min-width:0; flex-wrap:wrap }
+}
+#mdOutlinePin[aria-pressed=true] svg { fill:var(--accent-line) }
+.md-outline-shell,.md-outline-body { display:contents }
+.md-outline-shell.is-pinned { display:flex; flex:1; min-width:0; min-height:0 }
+.md-outline-shell.is-pinned .md-outline-body {
+  display:grid; flex:1; min-width:0; min-height:0;
+  grid-template-columns:184px minmax(0,1fr); grid-template-rows:minmax(0,1fr);
+}
+#mdOutlinePanel:not([hidden]) {
+  display:flex; flex-direction:column; min-width:0; min-height:0;
+  color:var(--text); font-size:12px; background:var(--surface-2); border-right:1px solid var(--line);
+}
+#mdOutlinePanel button { border:0; border-radius:6px; background:transparent; color:inherit; padding:0 }
+#mdOutlinePanel button:hover,#mdOutlinePanel button[aria-current] { background:var(--accent-soft); color:var(--accent-strong) }
+#mdOutlinePanel :is(input,button):focus-visible { outline:2px solid var(--accent); outline-offset:-2px }
+.md-outline-tools { display:flex; flex-wrap:wrap; gap:6px; padding:8px 9px 4px; align-items:center }
+.md-outline-tools strong { font-weight:600; margin-left:3px }
+.md-outline-tools small { flex:1; min-width:0; color:var(--muted); font-variant-numeric:tabular-nums; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+#mdOutlinePanel .md-outline-tools button { display:grid; place-items:center; width:24px; height:24px; font-size:17px; color:var(--muted) }
+#mdOutlinePanel .md-outline-tools button:is(:hover,[aria-expanded=true]) { background:var(--accent-soft); color:var(--accent-strong) }
+.md-outline-tools input { width:100%; min-width:0; padding:6px 9px; border-radius:7px; border:1px solid var(--line); background:var(--paper); color:inherit }
+.md-outline-tools input::placeholder { color:var(--muted) }
+.md-outline-list { padding:0 6px 14px; overflow:auto; scrollbar-width:thin; scrollbar-color:var(--scroll-thumb) transparent; overscroll-behavior:contain }
+.md-outline-row { display:flex; align-items:center; min-height:30px }
+.md-outline-fold { width:18px; height:24px; display:grid; place-items:center }
+.md-outline-fold::before { content:''; width:5px; height:5px; border:solid var(--muted); border-width:0 1.5px 1.5px 0; transform:rotate(45deg) translate(-1px,-1px) }
+.md-outline-fold[aria-expanded=false]::before { transform:rotate(-45deg) translate(-1px,-1px) }
+#mdOutlinePanel .md-outline-heading { display:flex; align-items:center; gap:6px; text-align:left; min-width:0; flex:1; padding:6px 5px }
+.md-outline-heading:first-child { margin-left:18px }
+.md-outline-heading small { font:10px Consolas,monospace; color:var(--muted-icon-text) }
+.md-outline-heading span { overflow:hidden; white-space:nowrap; text-overflow:ellipsis }
+.md-outline-fold + .md-outline-heading span { font-weight:600 }
+.md-outline-heading[aria-current] { box-shadow:inset 2px 0 var(--accent) }
+.md-outline-empty,.md-outline-more { display:block; margin:10px auto; text-align:center; color:var(--muted); line-height:2 }

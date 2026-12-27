@@ -1,0 +1,108 @@
+#historyDialog {
+  width: min(600px, 94vw);
+  max-width: 100vw;
+  max-height: 92vh;
+  padding: 20px 22px 16px;
+  border: 1px solid var(--card-line);
+  border-radius: 16px;
+  background: var(--panel);
+  color: var(--text);
+  box-shadow: var(--shadow);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.5;
+  overflow: auto;
+}
+#historyDialog::backdrop { background: rgb(17 23 46 / 40%); }
+#historyDialog [hidden] { display: none; }
+#historyDialog :is(header, .history-new, .history-summary, .history-controls) {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+#historyDialog header { margin-bottom: 16px; }
+#historyDialog header div { min-width: 0; }
+#historyDialog header strong { font-size: 16px; }
+#historyDialog svg {
+  flex: none;
+  box-sizing: border-box;
+  width: 38px;
+  height: 38px;
+  padding: 8px;
+  border-radius: 10px;
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+}
+#historyDialog :is(bdi, small) { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+#historyDialog :is(#historyPath, small, p, #historyUsage) { color: var(--muted-icon-text); font-size: 12px; }
+#historyDialog :is(button, #historyName) {
+  height: 34px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  font: inherit;
+  color: inherit;
+}
+#historyDialog #historyName { flex: 1; min-width: 0; }
+#historyDialog button { flex: none; white-space: nowrap; cursor: pointer; }
+#historyDialog button:hover:enabled { background: var(--accent-soft); color: var(--accent-strong); }
+#historyDialog button:disabled { opacity: .45; cursor: default; }
+#historyDialog :is(button, input):focus-visible { outline: 2px solid var(--accent-2); outline-offset: 1px; }
+#historyDialog button.history-primary {
+  color: white;
+  background: var(--accent);
+  border-color: transparent;
+  font-weight: 600;
+}
+#historyDialog button.history-primary:hover:enabled { color: white; background: color-mix(in srgb, var(--accent) 88%, black); }
+#historyDialog :is(#historyClose, #historyClear, .history-delete) {
+  color: var(--muted-icon-text);
+  background: transparent;
+  border-color: transparent;
+  height: 28px;
+  padding: 0 6px;
+  font-size: 12px;
+}
+#historyDialog #historyClose { margin-left: auto; font-size: 22px; line-height: 1; }
+#historyDialog :is(#historyClose, .history-danger):hover:enabled, #historyDialog #historyConfirm {
+  color: var(--danger-soft-text);
+  background: var(--danger-soft-bg);
+}
+#historyDialog .history-summary { margin: 16px 0 6px; flex-wrap: wrap; gap: 6px; }
+#historyDialog #historyClear { margin-left: auto; }
+#historyDialog .history-table { border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+#historyDialog .history-columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 54px 54px 54px;
+  align-items: center;
+  justify-items: center;
+  padding: 8px 10px 8px 14px;
+  border-bottom: 1px solid var(--line);
+}
+#historyDialog .history-columns > :first-child { justify-self: stretch; min-width: 0; }
+#historyDialog .history-columns:first-child:not(.history-row) {
+  background: var(--surface);
+  color: var(--muted-icon-text);
+  font-size: 12px;
+}
+#historyDialog .history-draft { color: var(--accent-strong); }
+#historyDialog #historyList { max-height: min(31vh, 250px); overflow-y: auto; overscroll-behavior: contain; }
+#historyDialog .history-row:last-child { border-bottom: 0; }
+#historyDialog .history-row bdi { font-weight: 600; }
+#historyDialog .history-columns:has(:checked) { background: var(--accent-soft); }
+#historyDialog .history-row:hover { background: color-mix(in srgb, var(--accent-soft) 65%, var(--surface)); }
+#historyDialog input[type="radio"] { width: 16px; height: 16px; margin: 4px; accent-color: var(--accent); cursor: pointer; }
+#historyDialog .history-empty { padding: 26px; color: var(--muted-icon-text); text-align: center; }
+#historyDialog .history-controls { justify-content: flex-end; margin: 15px 0 12px; }
+#historyStatus { color: var(--accent-strong); flex: 1; font-size: 12px; }
+#historyStatus.history-error { color: var(--danger-soft-text); }
+#historyDialog p { margin: 0; line-height: 1.65; }
+#historyDialog #historyPrompt { display: block; margin-bottom: 6px; font-size: 15px; overflow-wrap: anywhere; }
+#historyDialog #historyQuestion { border-top: 1px solid var(--line); padding-top: 18px; }
+@media (max-width: 480px) {
+  #historyDialog { padding: 14px; }
+  #historyDialog .history-columns { grid-template-columns: minmax(0, 1fr) 38px 38px 44px; padding-inline: 6px; }
+  #historyDialog .history-new { align-items: stretch; flex-direction: column; }
+  #historyDialog #historyName { flex: none; }
+}

@@ -1,6 +1,8 @@
-import type { TreeNode } from "../core/types";
-import { showMenu } from "./context-menu";
+import type { MenuItem, TreeNode } from "../core/types";
+import type { SidebarCollections } from "./pins";
+import { hideMenu, showMenu } from "./context-menu";
 import { treeSortButton } from "./elements";
+import "./sidebar-browser.css";
 
 const fields = {
   name: ["名称", "名称升序", "名称降序"],
@@ -31,7 +33,16 @@ export function sortTreeNodes(nodes: TreeNode[]): TreeNode[] {
   });
 }
 
-export function bindTreeSort(render: () => void): void {
+function heading(label: string): MenuItem {
+  return { label, render: () => {
+    const title = document.createElement("div");
+    title.className = "tree-menu-heading";
+    title.textContent = label;
+    return title;
+  } };
+}
+
+export function bindTreeSort(render: () => void, pins: SidebarCollections): void {
   try {
     const saved = JSON.parse(localStorage.getItem(storageKey) || "null");
     if (saved && keys.includes(saved.field)) {
@@ -41,8 +52,8 @@ export function bindTreeSort(render: () => void): void {
     }
   } catch { /* 使用默认排序。 */ }
   const refresh = () => {
-    treeSortButton.textContent = `${fields[field][0]} ${descending ? "↓" : "↑"}`;
-    treeSortButton.title = `排序方式 · ${fields[field][descending ? 2 : 1]}${foldersFirst ? " · 文件夹优先" : ""}`;
+    treeSortButton.classList.toggle("custom-view", pins.byColor || foldersFirst || field !== "name" || descending);
+    treeSortButton.title = `排序与置顶分组 · ${fields[field][descending ? 2 : 1]}${foldersFirst ? " · 文件夹优先" : ""} · ${pins.byColor ? "颜色分组" : "默认置顶"}`;
     treeSortButton.setAttribute("aria-label", treeSortButton.title);
   };
   refresh();
@@ -55,15 +66,44 @@ export function bindTreeSort(render: () => void): void {
     render();
   };
   treeSortButton.onclick = () => {
-    const rect = treeSortButton.getBoundingClientRect();
-    const checked = (active: boolean, label: string) => `${active ? "✓" : "　"}　${label}`;
+    if (treeSortButton.getAttribute("aria-expanded") === "true") return hideMenu();
+    const sidebar = document.getElementById("workspaceSidebar")!.getBoundingClientRect();
+    const updates: (() => void)[] = [];
+    // Keep controls mounted while updating direction labels, checks and the file list.
+    function option(label: () => string, checked: () => boolean, applyChoice: () => void, toggle = false): MenuItem {
+      return { label: label(), render() {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "tree-menu-option";
+        button.setAttribute("role", toggle ? "menuitemcheckbox" : "menuitemradio");
+        const update = () => {
+          button.textContent = label();
+          button.setAttribute("aria-checked", String(checked()));
+        };
+        updates.push(update);
+        update();
+        button.onclick = () => {
+          applyChoice();
+          updates.forEach(sync => sync());
+          button.focus({ preventScroll: true });
+        };
+        return button;
+      } };
+    }
+    const group = (colored: boolean) => { pins.switchMode(colored); refresh(); };
     showMenu([
-      ...keys.map(key => ({label: checked(field === key, fields[key][0]), action: () => apply(key, field === key ? descending : key !== "name" && key !== "extension")})),
+      heading("文件排序"),
+      ...keys.map(key => option(() => fields[key][0], () => field === key,
+        () => apply(key, field === key ? descending : key !== "name" && key !== "extension"))),
       { label: "", separator: true },
-      { label: checked(!descending, fields[field][1]), action: () => apply(field, false) },
-      { label: checked(descending, fields[field][2]), action: () => apply(field, true) },
+      option(() => fields[field][1], () => !descending, () => apply(field, false)),
+      option(() => fields[field][2], () => descending, () => apply(field, true)),
       { label: "", separator: true },
-      { label: checked(foldersFirst, "文件夹优先"), action: () => apply(field, descending, !foldersFirst) },
-    ], rect.right - 168, rect.bottom + 4);
+      option(() => "文件夹优先", () => foldersFirst, () => apply(field, descending, !foldersFirst), true),
+      { label: "", separator: true },
+      heading("置顶区显示"),
+      option(() => "默认置顶", () => !pins.byColor, () => group(false)),
+      option(() => "颜色分组", () => pins.byColor, () => group(true)),
+    ], sidebar.right + 6, treeSortButton.getBoundingClientRect().top, treeSortButton);
   };
 }

@@ -1,0 +1,7 @@
+.md-link-dialog { width:min(500px,94vw) }
+.md-link-dialog label { display:grid; margin:16px var(--gutter); gap:7px }
+.md-link-dialog label span,.md-link-dialog label.md-link-option { display:flex; align-items:center; gap:8px }
+.md-link-dialog input:not([type=checkbox]) { flex:1; min-width:0; border-radius:7px; background:var(--side); color:var(--text); border:1px solid var(--card-line); padding:9px; font:inherit }
+.md-link-dialog input:focus-visible { outline:2px solid var(--accent) }
+.md-link-dialog .md-table-status { padding-top:0 }
+#markdownActions { flex-wrap:wrap }

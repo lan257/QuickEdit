@@ -1,0 +1,23 @@
+{
+  "version": 2,
+  "target": {
+    "name": "05-核对报名人数.md",
+    "size": 2272,
+    "modifiedTime": 1798297535488
+  },
+  "updatedAt": "2026-12-26T15:07:37.775Z",
+  "annotations": [
+    {
+      "id": "cec33ab4-ea8c-410c-a7de-09441e24673f",
+      "scope": "general",
+      "status": "resolved",
+      "tags": [
+        "3.2"
+      ],
+      "source": "agent",
+      "text": "[Agent: Codex, 2026-12-26] 用 Windows 自带程序演示四种粘贴方式和两套启动参数，方便未安装第三方工具的电脑试用。",
+      "createdAt": "2026-12-26T15:07:37.775Z",
+      "updatedAt": "2026-12-26T15:07:37.775Z"
+    }
+  ]
+}

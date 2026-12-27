@@ -1,34 +1,9 @@
-.collection-modes {
-  display: flex;
-  flex: none;
-  margin: 0 10px 5px;
-  border-radius: 8px;
-  gap: 2px;
-  padding: 3px;
-  background: var(--muted-icon-bg);
-}
-.collection-modes button {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 5px;
-  flex: 1;
-  padding: 0 2px;
-  height: 25px;
-  border: 0;
-  border-radius: 6px;
-  background: transparent;
-  font-size: 11px;
-  color: var(--muted-icon-text);
-}
-.collection-modes button:hover { color: var(--text); }
-.collection-modes [aria-pressed="true"] { background: var(--surface); color: var(--accent-strong); font-weight: 600; box-shadow: 0 1px 3px #1c26451a; }
 .sidebar-browser { display: flex; flex: 1; min-height: 0; flex-direction: column; }
 #collections {
   flex: none;
   min-width: 0;
-  max-height: 56%;
-  padding: 0 7px 4px 9px;
+  max-height: 34%;
+  padding: 0 8px 6px;
   overflow-x: hidden;
   overflow-y: auto;
   scrollbar-width: thin;
@@ -44,11 +19,11 @@
   display: flex;
   align-items: center;
   gap: 7px;
-  height: 29px;
+  height: 26px;
   padding: 0 10px 0 6px;
   color: var(--muted-icon-text);
   background: var(--side);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
   border-radius: 6px;
   list-style: none;

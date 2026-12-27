@@ -2,11 +2,119 @@
   "version": 2,
   "target": {
     "name": "QuickEdit_Config_Help.md",
-    "size": 5592,
-    "modifiedTime": 1798162330353
+    "size": 14646,
+    "modifiedTime": 1798339120293
   },
-  "updatedAt": "2026-12-25T01:32:19.451Z",
+  "updatedAt": "2026-12-27T02:39:09.582Z",
   "annotations": [
+    {
+      "id": "7331dbbf-f18e-4e80-8cfd-df90f2aba766",
+      "scope": "general",
+      "status": "resolved",
+      "tags": [
+        "3.3.5"
+      ],
+      "source": "agent",
+      "text": "[Agent: Codex, 2026-12-27] 说明帮助全文搜索、前后跳转和导出完整 Markdown 的操作。导出采用内置原文，保留表格与快捷键格式。",
+      "createdAt": "2026-12-27T02:39:09.582Z",
+      "updatedAt": "2026-12-27T02:39:09.582Z"
+    },
+    {
+      "id": "d2cc43d2-ab24-4da2-b236-f3e617deac49",
+      "scope": "general",
+      "status": "resolved",
+      "tags": [
+        "3.3.4"
+      ],
+      "source": "agent",
+      "text": "[Agent: Codex, 2026-12-27] 补充 Ctrl+Alt+R 打开当前 Markdown 行内审阅的条件、排序菜单的即时反馈和三种关闭方式。",
+      "createdAt": "2026-12-27T02:23:39.239Z",
+      "updatedAt": "2026-12-27T02:23:39.239Z"
+    },
+    {
+      "id": "4d40b57f-a18b-4d5c-80d0-8db9aa826744",
+      "scope": "general",
+      "status": "resolved",
+      "tags": [
+        "3.3.3"
+      ],
+      "source": "agent",
+      "text": "[Agent: Codex, 2026-12-27] 补充两类回复操作和保存方式，说明旧版写回以及清除本机身份的影响。",
+      "createdAt": "2026-12-27T01:59:57.205Z",
+      "updatedAt": "2026-12-27T01:59:57.205Z"
+    },
+    {
+      "id": "b2c59560-5ed8-4d74-9f99-b483241460ff",
+      "scope": "general",
+      "status": "resolved",
+      "tags": [
+        "3.3.2"
+      ],
+      "source": "agent",
+      "text": "[Agent: Codex, 2026-12-27] 区分标记删除建议、接受删除和清理批注，补充大表格的分页和全文操作。",
+      "createdAt": "2026-12-27T01:15:25.745Z",
+      "updatedAt": "2026-12-27T01:15:25.745Z"
+    },
+    {
+      "id": "296cddab-f2c9-48a8-98ba-d085fa269ccc",
+      "scope": "general",
+      "status": "resolved",
+      "tags": [
+        "3.3.1"
+      ],
+      "source": "agent",
+      "text": "[Agent: Codex, 2026-12-27] 把侧栏筛选与全局搜索范围分开说明，标注新建、置顶、复制路径和大纲的操作入口。分屏时原悬浮按钮会遮住正文末行，批注入口已移至底部状态栏，帮助同步更新。",
+      "createdAt": "2026-12-26T19:37:05.518Z",
+      "updatedAt": "2026-12-26T19:42:08.203Z"
+    },
+    {
+      "id": "3230f7ab-6bef-4597-9bfd-94bd26d66577",
+      "scope": "general",
+      "status": "resolved",
+      "tags": [
+        "3.3"
+      ],
+      "source": "agent",
+      "text": "[Agent: Codex, 2026-12-26] 按当前界面补充双文档模式、手动版本保存范围、终端新增方式与安装教程入口。",
+      "createdAt": "2026-12-26T15:35:27.824Z",
+      "updatedAt": "2026-12-26T15:35:27.824Z"
+    },
+    {
+      "id": "d4b62783-2047-4dfa-bc5f-3118615fa93f",
+      "scope": "general",
+      "status": "resolved",
+      "tags": [
+        "3.2"
+      ],
+      "source": "agent",
+      "text": "[Agent: Codex, 2026-12-26] 补充终端粘贴、多行确认和迁移说明。说明图片目录、表格转换范围和固定大纲入口。",
+      "createdAt": "2026-12-26T14:55:19.382Z",
+      "updatedAt": "2026-12-26T14:55:19.382Z"
+    },
+    {
+      "id": "8ace0512-2dc5-4a17-a86a-be82fba1bc39",
+      "scope": "general",
+      "status": "resolved",
+      "tags": [
+        "3.1"
+      ],
+      "source": "agent",
+      "text": "[Agent: Codex, 2026-12-26] 区分个人批注和可随正文分享的批注，说明切换只影响新建的 Markdown 选区批注。补充双文档保存范围、图片操作、表格编辑和撤销。",
+      "createdAt": "2026-12-26T14:16:45.944Z",
+      "updatedAt": "2026-12-26T14:16:45.944Z"
+    },
+    {
+      "id": "a133d8e9-9618-433e-8adf-aab71e520433",
+      "scope": "general",
+      "status": "resolved",
+      "tags": [
+        "3.0"
+      ],
+      "source": "agent",
+      "text": "[Agent: Codex, 2026-12-26] 补充工作区快捷键、搜索范围和对比方向，说明草稿仅在当前会话中保留。区分便携版数据和原文目录，避免移动程序时遗漏批注。",
+      "createdAt": "2026-12-26T13:19:00.000Z",
+      "updatedAt": "2026-12-26T13:19:00.000Z"
+    },
     {
       "id": "cfc10aa6-e5c9-4b94-bca6-a0827a7eef44",
       "scope": "general",

@@ -1,0 +1,33 @@
+{
+  "version": 2,
+  "target": {
+    "name": "01-筹备周报.md",
+    "size": 5570,
+    "modifiedTime": 1798313798511
+  },
+  "updatedAt": "2026-12-26T19:42:08.203Z",
+  "annotations": [
+    {
+      "id": "8f37d0db-2b2c-4cea-b277-3dcd8b2ee5ca",
+      "scope": "general",
+      "status": "resolved",
+      "tags": [
+        "3.3.1"
+      ],
+      "source": "agent",
+      "text": "[Agent: Codex, 2026-12-27] 补充固定大纲筛选框的展开方式及图钉显示条件。",
+      "createdAt": "2026-12-26T19:37:05.518Z",
+      "updatedAt": "2026-12-26T19:37:05.518Z"
+    },
+    {
+      "id": "b856206a-9681-5f65-8fd0-63a7b4d7e469",
+      "scope": "general",
+      "status": "resolved",
+      "tags": [],
+      "source": "agent",
+      "text": "[Agent: Codex, 2026-12-26] 用分工、时间表和雨天预案形成四级标题，便于测试固定大纲的筛选和定位。",
+      "createdAt": "2026-12-26T14:53:34.624Z",
+      "updatedAt": "2026-12-26T14:53:34.624Z"
+    }
+  ]
+}

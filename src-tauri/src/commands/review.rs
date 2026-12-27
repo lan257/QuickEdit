@@ -1,18 +1,14 @@
 use std::fs;
 use std::path::PathBuf;
-use tauri::{AppHandle, Manager};
+use tauri::AppHandle;
 use serde::Serialize;
 
-use crate::error::{command_error, io_error, CommandResult};
+use crate::error::{io_error, CommandResult};
 use crate::models::review::{ChangeSet, ChangeSetStatus};
 use crate::services::review_store;
 
 fn reviews_root(app: &AppHandle) -> CommandResult<PathBuf> {
-    let directory = app
-        .path()
-        .app_config_dir()
-        .map_err(|error| command_error("APP_PATH_FAILED", error.to_string()))?;
-    let root = directory.join("reviews");
+    let root = crate::services::storage::data_root(app)?.join("reviews");
     fs::create_dir_all(&root).map_err(|error| io_error("CREATE_DIR_FAILED", &root, error))?;
     Ok(root)
 }

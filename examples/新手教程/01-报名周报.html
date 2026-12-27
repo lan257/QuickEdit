@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>桥下书市 · 11 月第一周</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; background: #faf6ec; color: #133d3b; font: 15px/1.6 "Microsoft YaHei", sans-serif; }
+    main { max-width: 760px; margin: auto; padding: clamp(12px, 4vw, 32px); }
+    header { padding: clamp(15px, 4vw, 32px); background: #103837; color: #fff; border-radius: 20px 20px 4px 4px; }
+    .brand, .numbers, .caption, footer { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px; }
+    .brand { color: #8ce2ca; letter-spacing: .08em; font-weight: bold; font-size: 13px; }
+    .bridge { width: 66px; height: 38px; background: radial-gradient(circle at 50% 15px,#ffbf62 14px,transparent 15px); }
+    .bridge::after { display: block; content: ''; height: 17px; margin-top: 14px; border-bottom: 2px solid #8ce2ca; background: radial-gradient(circle at 50% 17px,#103837 8px,#8ce2ca 9px) 0 0 / 22px 17px; }
+    h1 { margin: 3px 0 0; font-size: clamp(25px, 6vw, 38px); }
+    time { color: #c5ded6; font-size: 13px; }
+    .numbers { align-items: baseline; margin-top: 12px; color: #d9efe9; }
+    strong { font: 700 clamp(34px, 9vw, 56px)/1.2 Arial, sans-serif; color: white; }
+    em { color: #ffbf62; font-style: normal; font-weight: 700; }
+    .track { background: #38605e; margin-top: 12px; overflow: hidden; border-radius: 5px; }
+    .track div { height: 9px; width: 84%; background: #8ce2ca; }
+    figure { background: white; padding: clamp(12px, 4vw, 32px); margin: 6px 0 12px; border-radius: 4px 4px 20px 20px; }
+    h2 { font-size: 18px; margin: 0; }
+    small, footer { font-size: 13px; color: #41615b; }
+    ul { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2%; margin: 15px 0; padding: 0; list-style: none; text-align: center; background: linear-gradient(#deebe8 1px, transparent 1px) 0 24px / 100% 40px; }
+    li { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; height: 195px; font-size: 13px; }
+    li b { background: white; font: bold 16px/1.4 Arial, sans-serif; }
+    li i { width: 76%; height: calc(var(--n) * 1.6px); background: #218475; border-radius: 6px 6px 0 0; }
+    .peak i { background: #f7a846; }
+    .peak b { color: #a4430b; }
+    li span { background: white; width: 100%; border-top: 1px solid #aecdc4; padding-top: 5px; }
+    figcaption { border-top: 1px solid #d8e7df; padding-top: 12px; font-size: 14px; }
+    @media (max-width: 340px) { .brand { font-size: 11px; } li { font-size: 12px; } .bridge { width: 44px; } }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <div class="brand">桥下书市　/　社区阅读组<span class="bridge" aria-hidden="true"></span></div>
+      <h1>报名周报</h1>
+      <time datetime="2026-11-08">2026 年 11 月 2 日至 8 日</time>
+      <div class="numbers">
+        <span><strong>420</strong> / 500 人</span>
+        <span>已用 <em>84%</em>　余 <em>80</em> 席</span>
+      </div>
+      <div class="track" aria-hidden="true"><div></div></div>
+    </header>
+    <figure>
+      <div class="caption"><h2>每日新增报名</h2><small>单位为人</small></div>
+      <ul>
+        <li><b>32</b><i style="--n:32"></i><span>周一</span></li>
+        <li><b>54</b><i style="--n:54"></i><span>周二</span></li>
+        <li><b>49</b><i style="--n:49"></i><span>周三</span></li>
+        <li><b>65</b><i style="--n:65"></i><span>周四</span></li>
+        <li class="peak"><b>88</b><i style="--n:88"></i><span>周五</span></li>
+        <li><b>74</b><i style="--n:74"></i><span>周六</span></li>
+        <li><b>58</b><i style="--n:58"></i><span>周日</span></li>
+      </ul>
+      <figcaption>日均 60 人。周五报名最多，周末两天共 132 人，占全周的 31.4%。</figcaption>
+    </figure>
+    <footer><span>每位读者只计首次有效报名</span><span>11 月 14 日　10:00 开市</span></footer>
+  </main>
+</body>
+</html>

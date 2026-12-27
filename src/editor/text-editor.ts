@@ -1,4 +1,4 @@
-import { EditorState, Annotation, type Extension } from "@codemirror/state";
+import { EditorState, Annotation, StateEffect, type Extension } from "@codemirror/state";
 import { EditorView, keymap } from "@codemirror/view";
 import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
 import { findHighlightField } from "./find-highlight";
@@ -60,9 +60,11 @@ export class TextEditor {
   }
 
   private buildState(text: string): EditorState {
-    return EditorState.create({
-      doc: text,
-      extensions: [
+    return EditorState.create({ doc: text, extensions: this.extensions() });
+  }
+
+  private extensions(): Extension[] {
+    return [
         history(),
         keymap.of([...historyKeymap, ...defaultKeymap]),
         EditorView.lineWrapping,
@@ -78,8 +80,7 @@ export class TextEditor {
           if (update.selectionSet) this.handlers.onSelectionChange();
         }),
         ...this.extraExtensions,
-      ],
-    });
+    ];
   }
 
   setReadonly(readonly: boolean): void {
@@ -120,8 +121,14 @@ export class TextEditor {
     this.lastText = snapshot.lastText;
     this.readonly = false;
     this.cached = "";
-    this.view.setState(snapshot.state);
+    // Snapshots can cross panes. Keep history fields, but bind listeners to this view.
+    this.view.setState(snapshot.state.update({ effects: StateEffect.reconfigure.of(this.extensions()) }).state);
     this.view.scrollDOM.scrollTo(snapshot.scrollLeft, snapshot.scrollTop);
+    const doc = snapshot.state.doc;
+    this.view.requestMeasure({
+      read: view => view.state.doc === doc,
+      write: (valid, view) => { if (valid && view.state.doc === doc) view.scrollDOM.scrollTo(snapshot.scrollLeft, snapshot.scrollTop); },
+    });
   }
 
   getText(): string {

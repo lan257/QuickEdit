@@ -2,11 +2,131 @@
   "version": 2,
   "target": {
     "name": "README.md",
-    "size": 13235,
-    "modifiedTime": 1791428878453
+    "size": 23173,
+    "modifiedTime": 1798339136649
   },
-  "updatedAt": "2026-10-08T03:08:42.253Z",
+  "updatedAt": "2026-12-27T02:39:09.582Z",
   "annotations": [
+    {
+      "id": "9e98ade5-0d07-4ae5-b6ad-87408593e900",
+      "scope": "general",
+      "status": "resolved",
+      "tags": [
+        "3.3.5"
+      ],
+      "source": "agent",
+      "text": "[Agent: Codex, 2026-12-27] 同步 3.3.5 发行文件名及帮助全文检索、Markdown 导出的使用方法。排序和置顶菜单文字同列左对齐，勾号单独定位在前面。行内批注管理窗口使用右上角 ×。",
+      "createdAt": "2026-12-27T02:39:09.582Z",
+      "updatedAt": "2026-12-27T02:39:09.582Z"
+    },
+    {
+      "id": "5fb97565-0d38-4e8d-b562-21a2143fc5a7",
+      "scope": "general",
+      "status": "resolved",
+      "tags": [
+        "3.3.4"
+      ],
+      "source": "agent",
+      "text": "[Agent: Codex, 2026-12-27] 同步 3.3.4 发行文件名和快捷键，说明在侧栏右边连续调整排序与置顶区显示的用法。",
+      "createdAt": "2026-12-27T02:23:39.239Z",
+      "updatedAt": "2026-12-27T02:23:39.239Z"
+    },
+    {
+      "id": "62601f49-e20b-49cd-80ab-42e32b5a5ab7",
+      "scope": "general",
+      "status": "resolved",
+      "tags": [
+        "3.3.3"
+      ],
+      "source": "agent",
+      "text": "[Agent: Codex, 2026-12-27] 明确独立模式的入口与保存范围，区分段内换行和跨段选区。",
+      "createdAt": "2026-12-27T01:59:57.204Z",
+      "updatedAt": "2026-12-27T01:59:57.204Z"
+    },
+    {
+      "id": "42dd42b8-5c36-46c4-9b95-e87fec08749d",
+      "scope": "general",
+      "status": "resolved",
+      "tags": [
+        "3.3.2"
+      ],
+      "source": "agent",
+      "text": "[Agent: Codex, 2026-12-27] 更新发行名称、五种行内标记的创建和移除办法，并标明分页预览的查找和复制范围。",
+      "createdAt": "2026-12-27T01:15:25.745Z",
+      "updatedAt": "2026-12-27T01:15:25.745Z"
+    },
+    {
+      "id": "b3933c0f-f00d-4f48-b6b9-ab56e1e2d822",
+      "scope": "general",
+      "status": "resolved",
+      "tags": [
+        "3.3.1"
+      ],
+      "source": "agent",
+      "text": "[Agent: Codex, 2026-12-27] 同步发行文件名、工作区入口和正文宽度变化时的大纲行为，配合新版桌面截图。",
+      "createdAt": "2026-12-26T19:37:05.518Z",
+      "updatedAt": "2026-12-26T19:37:05.518Z"
+    },
+    {
+      "id": "2e217265-ac2c-4b0e-8bd8-cdeb9638c8c7",
+      "scope": "general",
+      "status": "resolved",
+      "tags": [
+        "3.3"
+      ],
+      "source": "agent",
+      "text": "[Agent: Codex, 2026-12-26] 说明两种安装包的内容、共用配置及可写的教程位置，提供分屏与快照的实际用法，并同步构建方式。",
+      "createdAt": "2026-12-26T15:35:27.824Z",
+      "updatedAt": "2026-12-26T15:35:27.824Z"
+    },
+    {
+      "id": "94d65ebf-e55d-4106-b977-c8f88ac4ccfd",
+      "scope": "general",
+      "status": "resolved",
+      "tags": [
+        "3.2"
+      ],
+      "source": "agent",
+      "text": "[Agent: Codex, 2026-12-26] 补充程序浏览入口和新版固定大纲的实际分屏截图。",
+      "createdAt": "2026-12-26T15:07:37.774Z",
+      "updatedAt": "2026-12-26T15:07:37.774Z"
+    },
+    {
+      "id": "f5e795d2-e269-449e-ab6c-d8c7196af392",
+      "scope": "general",
+      "status": "resolved",
+      "tags": [
+        "3.2"
+      ],
+      "source": "agent",
+      "text": "[Agent: Codex, 2026-12-26] 按用户要求开放终端启动项，复用已有的运行器数组。补充可用性检测、剪贴板行为与示例入口。",
+      "createdAt": "2026-12-26T14:55:19.381Z",
+      "updatedAt": "2026-12-26T14:55:19.381Z"
+    },
+    {
+      "id": "ff764bf7-4053-4e5d-b0ce-9fc893c99fcc",
+      "scope": "general",
+      "status": "resolved",
+      "tags": [
+        "3.1"
+      ],
+      "source": "agent",
+      "text": "[Agent: Codex, 2026-12-26] 补充分屏和审阅入口、图片引用、表格与快捷键。默认保留独立批注。按团队示例支持行内文本互通，区分回复原文保留与回复树编辑。",
+      "createdAt": "2026-12-26T14:16:45.943Z",
+      "updatedAt": "2026-12-26T14:16:45.943Z"
+    },
+    {
+      "id": "a633d8e9-9618-433e-8adf-aab71e5204db",
+      "scope": "general",
+      "status": "resolved",
+      "tags": [
+        "3.0"
+      ],
+      "source": "agent",
+      "text": "[Agent: Codex, 2026-12-26] 以 v2.4.2 为基线，增加工作区搜索、批注检索和只读差异检查。为便于独立试用，补充便携版的目录约定、编译命令及示例。用保存前检查替换缺少 3.0 实测数据的历史启动耗时。",
+      "createdAt": "2026-12-26T13:19:00.000Z",
+      "updatedAt": "2026-12-26T13:19:00.000Z"
+    },
     {
       "id": "abcf0f31-5425-4d5e-17c6-f04860279531",
       "scope": "general",

@@ -9,6 +9,9 @@ interface TabState {
   session?: TextSession;
   mode?: MarkdownViewMode;
   previewScroll?: number;
+  tablePages?: Map<number,number>;
+  pairMode?: 'edit' | 'preview';
+  pairScroll?: number;
 }
 
 export class DocumentTabs {

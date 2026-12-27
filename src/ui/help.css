@@ -1,12 +1,32 @@
 #helpOverlay .help-modal {
   display: grid;
-  grid-template: auto minmax(0, 1fr) / 148px minmax(0, 1fr);
+  grid-template: auto auto minmax(0, 1fr) / 148px minmax(0, 1fr);
   width: min(812px, 100%);
   height: min(720px, 100%);
   max-height: 100%;
 }
-#helpOverlay .modal-head { grid-column: 1 / -1; height: 50px; }
-#helpOverlay .modal-head strong { font-size: 15px; }
+#helpOverlay .modal-head { grid-column: 1 / -1; height: 54px; gap: 10px; }
+#helpOverlay .modal-head strong { font-size: 15px; margin-right: auto; }
+.help-search {
+  display: flex;
+  align-items: center;
+  width: min(360px, 50%);
+  padding: 2px 3px 2px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+}
+.help-search:focus-within { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
+#helpSearch { flex: 1; min-width: 0; border: none; background: transparent; color: var(--text); font-size: 13px; outline: none; }
+#helpCount { color: var(--muted-icon-text); margin: 0 7px; font-size: 12px; font-variant-numeric: tabular-nums; }
+.help-search button { border: none; background: transparent; color: var(--text); border-radius: 6px; height: 26px; width: 27px; padding: 0; font-size: 16px; }
+.help-search button:enabled:hover { background: var(--hover); }
+.help-search button:disabled { opacity: .36; cursor: default; }
+#helpExport { height: 32px; }
+#helpNotice { grid-column: 1 / -1; padding: 6px 18px; overflow-wrap: anywhere; font-size: 12px; color: var(--text); background: var(--accent-soft); }
+#helpOverlay :is(.help-toc, .help-content) { grid-row: 3; }
+::highlight(quickedit-help) { background-color: rgba(28, 180, 150, .3); }
+::highlight(quickedit-help-active) { background-color: #ffd275; color: #322208; text-decoration: underline; }
 #helpOverlay :is(.help-toc, .help-content) {
   min-height: 0;
   max-height: none;

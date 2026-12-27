@@ -1,0 +1,21 @@
+{
+  "version": 2,
+  "target": {
+    "name": "03-报名简报.md",
+    "size": 2018,
+    "modifiedTime": 1798296814629
+  },
+  "updatedAt": "2026-12-26T14:53:34.629Z",
+  "annotations": [
+    {
+      "id": "18a12e1f-829d-59fe-964b-8dff46e838e5",
+      "scope": "general",
+      "status": "resolved",
+      "tags": [],
+      "source": "agent",
+      "text": "[Agent: Codex, 2026-12-26] 将两张同口径的本地报名图用于复制图片、快捷插入图片和链接的练习。",
+      "createdAt": "2026-12-26T14:53:34.629Z",
+      "updatedAt": "2026-12-26T14:53:34.629Z"
+    }
+  ]
+}

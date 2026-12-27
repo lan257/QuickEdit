@@ -3,6 +3,7 @@ use std::io::{Read, Seek, SeekFrom};
 use std::sync::OnceLock;
 use tauri::ipc::Response;
 use tauri::{AppHandle, Manager};
+use tauri_plugin_dialog::DialogExt;
 
 use crate::error::{command_error, io_error, CommandResult};
 use crate::models::annotation::AnnotationDocument;
@@ -118,6 +119,49 @@ pub fn read_text_file(app: AppHandle, path: String) -> CommandResult<TextDocumen
         size: metadata.len(),
         modified_time: modified_time(&metadata),
     })
+}
+
+#[tauri::command]
+pub async fn export_help(window: tauri::WebviewWindow) -> CommandResult<Option<String>> {
+    let Some(file) = window.dialog().file()
+        .set_parent(&window)
+        .set_title("导出 QuickEdit 帮助")
+        .set_file_name("QuickEdit 帮助.md")
+        .add_filter("Markdown", &["md"])
+        .blocking_save_file()
+    else {
+        return Ok(None);
+    };
+    let path = file.into_path().map_err(|error| command_error("INVALID_TARGET", error.to_string()))?;
+    write_help(&path)?;
+    Ok(Some(path.to_string_lossy().into_owned()))
+}
+
+fn write_help(path: &std::path::Path) -> CommandResult<()> {
+    if !path.extension().is_some_and(|ext| ext.eq_ignore_ascii_case("md")) {
+        return Err(command_error("INVALID_TARGET", "请使用 .md 扩展名。"));
+    }
+    atomic_write(path, include_bytes!("../../../src/QuickEdit_Config_Help.md"))
+}
+
+#[cfg(test)]
+#[test]
+fn exports_complete_help_only_to_markdown() {
+    let dir = std::env::temp_dir().join(format!("qe-help-{}-{}", std::process::id(),
+        std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()));
+    fs::create_dir(&dir).unwrap();
+    let path = dir.join("使用帮助.MD");
+    let source = include_str!("../../../src/QuickEdit_Config_Help.md");
+    write_help(&path).unwrap();
+    assert_eq!(fs::read_to_string(&path).unwrap(), source);
+    fs::write(&path, "旧内容").unwrap();
+    write_help(&path).unwrap();
+    assert_eq!(fs::read_to_string(&path).unwrap(), source);
+    let invalid = dir.join("文档.qnote");
+    assert!(write_help(&invalid).is_err());
+    assert!(!invalid.exists());
+    fs::remove_file(path).unwrap();
+    fs::remove_dir(dir).unwrap();
 }
 
 #[tauri::command]

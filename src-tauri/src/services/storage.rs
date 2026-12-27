@@ -2,29 +2,38 @@ use serde::{de::DeserializeOwned, Serialize};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
-use tauri::{AppHandle, Manager};
+use tauri::AppHandle;
+#[cfg(not(feature = "portable"))]
+use tauri::Manager;
 
 use crate::error::{command_error, io_error, CommandResult};
 use crate::models::config::{CONFIG_FILE, WORKSPACE_FILE};
 
-pub fn config_path(app: &AppHandle) -> CommandResult<PathBuf> {
-    let directory = app
+#[cfg(feature = "portable")]
+pub fn portable_root() -> std::io::Result<PathBuf> {
+    Ok(std::env::current_exe()?.with_file_name("QuickEditData"))
+}
+
+pub fn data_root(_app: &AppHandle) -> CommandResult<PathBuf> {
+    #[cfg(feature = "portable")]
+    let directory = portable_root()
+        .map_err(|error| command_error("APP_PATH_FAILED", error.to_string()))?;
+    #[cfg(not(feature = "portable"))]
+    let directory = _app
         .path()
         .app_config_dir()
         .map_err(|error| command_error("APP_PATH_FAILED", error.to_string()))?;
     fs::create_dir_all(&directory)
         .map_err(|error| io_error("CREATE_CONFIG_DIR_FAILED", &directory, error))?;
-    Ok(directory.join(CONFIG_FILE))
+    Ok(directory)
+}
+
+pub fn config_path(app: &AppHandle) -> CommandResult<PathBuf> {
+    Ok(data_root(app)?.join(CONFIG_FILE))
 }
 
 pub fn workspace_path(app: &AppHandle) -> CommandResult<PathBuf> {
-    let directory = app
-        .path()
-        .app_config_dir()
-        .map_err(|error| command_error("APP_PATH_FAILED", error.to_string()))?;
-    fs::create_dir_all(&directory)
-        .map_err(|error| io_error("CREATE_CONFIG_DIR_FAILED", &directory, error))?;
-    Ok(directory.join(WORKSPACE_FILE))
+    Ok(data_root(app)?.join(WORKSPACE_FILE))
 }
 
 #[cfg(windows)]

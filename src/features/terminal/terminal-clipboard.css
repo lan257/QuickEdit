@@ -1,0 +1,14 @@
+#terminalPasteDialog {
+  width: min(520px, 94vw); padding: 22px; border: 1px solid var(--line); border-radius: 14px;
+  background: var(--panel); color: var(--text); box-shadow: var(--shadow);
+}
+#terminalPasteDialog::backdrop { background: #10162366; }
+#terminalPasteDialog h2 { font-size: 17px; margin: 0; }
+#terminalPasteDialog p { line-height: 1.6; font-size: 13px; }
+#terminalPasteDialog pre {
+  max-height: 45vh; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere;
+  background: var(--term-bg); color: var(--term-text); border-radius: 8px; padding: 12px; user-select: text;
+}
+#terminalPasteDialog footer { display: flex; gap: 8px; justify-content: end; }
+#terminalPasteDialog button { padding: 7px 14px; border: 1px solid var(--line); background: var(--surface); color: inherit; border-radius: 7px; }
+#terminalPasteDialog #terminalPasteConfirm { color: white; background: var(--accent); }

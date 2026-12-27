@@ -1,0 +1,109 @@
+.sidebar #quickOpen { margin: 11px 12px 4px; height: 34px; box-shadow: none; border-radius: 7px; }
+.sidebar .side-footer { padding: 7px 12px; }
+.sidebar .section-label {
+  flex: none;
+  height: 38px;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 3px;
+  padding: 4px 10px 4px 16px;
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0;
+  white-space: nowrap;
+}
+#fileCount {
+  margin: 0 auto 0 3px;
+  color: var(--muted-icon-text);
+  font-weight: 400;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-variant-numeric: tabular-nums;
+}
+.section-label button {
+  display: grid;
+  place-items: center;
+  position: relative;
+  flex: none;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted-icon-text);
+}
+.section-label button:is(:hover, :focus-visible, [aria-expanded="true"]) {
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+}
+.section-label svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+#treeSortButton svg { stroke-width: 3.4; }
+#treeSortButton.custom-view::after {
+  content: "";
+  position: absolute;
+  top: 4px;
+  right: 3px;
+  width: 5px;
+  height: 5px;
+  background: var(--accent);
+  border-radius: 50%;
+}
+.tree-menu-heading { padding: 5px 8px; font-size: 11px; font-weight: 600; color: var(--muted-icon-text); }
+.menu .tree-menu-option { position: relative; font-size: 12px; }
+.menu :is(.tree-menu-heading, .tree-menu-option) { padding-left: 16px; }
+.menu .tree-menu-option[aria-checked="true"] { color: var(--accent-strong); background: var(--accent-soft); }
+.menu .tree-menu-option[aria-checked="true"]::before {
+  content: "";
+  position: absolute;
+  left: 5px;
+  top: calc(50% - 6px);
+  width: 5px;
+  height: 10px;
+  border: solid currentColor;
+  border-width: 0 1.7px 1.7px 0;
+  transform: rotate(45deg);
+}
+.sidebar .tree-tools { flex: none; padding: 1px 12px 7px; }
+.sidebar .tree-search { font-size: 12px; }
+.tree-filter-empty { margin: 12px 6px; font-size: 12px; text-align: center; color: var(--muted-icon-text); }
+
+.sidebar .tree { overflow-y: auto; padding-top: 6px; }
+.sidebar .tree-row { height: 32px; margin: 0; border-radius: 6px; }
+.sidebar .tree-name { font-size: 13px; }
+.sidebar .tree-path { font-size: 11px; color: var(--muted-icon-text); }
+.sidebar .tree-row:has(.workspace,.docs) .tree-name { font-weight: 600; }
+.sidebar .caret { color: var(--muted-icon-text); }
+.sidebar .caret.leaf { display: none; }
+.sidebar .tree-action:not(:hover) { color: var(--muted-icon-text); }
+.sidebar :is(.tree-row, .collection-line).active { box-shadow: inset 3px 0 var(--accent); font-weight: 600; }
+.sidebar .sidebar-browser .tree-icon[class*="type-"] {
+  width: 24px;
+  height: 20px;
+  font-size: 9px;
+  border: none;
+  background: transparent;
+}
+#workspaceSidebar .tree-icon:is(.workspace, .folder, .docs) {
+  width: 19px;
+  height: 20px;
+  background: transparent;
+  color: var(--muted-icon-text);
+}
+#workspaceSidebar .tree-icon.workspace { color: var(--accent-strong); }
+.sidebar .tree-icon:is(.workspace, .folder, .docs)::before {
+  content: "";
+  width: 16px;
+  height: 16px;
+  background: currentColor;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7' stroke-linejoin='round'%3E%3Cpath d='M2.5 7V5.5A1.5 1.5 0 0 1 4 4H9L11 6.5H20Q21.5 6.5 21.5 8V18Q21.5 20 20 20H4Q2.5 20 2.5 18ZM3 9H21'/%3E%3C/svg%3E") center / contain no-repeat;
+}

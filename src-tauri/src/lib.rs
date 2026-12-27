@@ -9,7 +9,29 @@ use models::terminal::TerminalState;
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     commands::files::collect_launch_paths();
-    tauri::Builder::default()
+    let context = tauri::generate_context!();
+    let builder = tauri::Builder::default();
+    #[cfg(feature = "portable")]
+    let (builder, context) = {
+        let mut context = context;
+        // Keep portable launches out of the installed edition's single-instance channel.
+        // Each portable folder owns its own settings, WebView profile and instance.
+        use std::hash::{Hash, Hasher};
+        let mut key = std::collections::hash_map::DefaultHasher::new();
+        services::storage::portable_root().expect("portable directory").hash(&mut key);
+        context.config_mut().identifier.push_str(&format!(".portable.p{:x}", key.finish()));
+        let window = context.config().app.windows[0].clone();
+        context.config_mut().app.windows[0].create = false;
+        let builder = builder.setup(move |app| {
+            let profile = services::storage::portable_root()?.join("WebView2");
+            tauri::WebviewWindowBuilder::from_config(app, &window)?
+                .data_directory(profile)
+                .build()?;
+            Ok(())
+        });
+        (builder, context)
+    };
+    builder
         .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
             let paths: Vec<String> = args.into_iter().skip(1).filter(|item| !item.is_empty()).collect();
             use tauri::Emitter;
@@ -25,10 +47,13 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_clipboard_manager::init())
         .manage(TerminalState::default())
+        .manage(commands::search::SearchState::default())
         .invoke_handler(tauri::generate_handler![
             commands::files::take_launch_paths,
+            commands::assets::paste_markdown_image,
             commands::terminal::launch_terminal,
             commands::terminal::terminal_spawn,
+            commands::terminal::terminal_programs,
             commands::terminal::terminal_write,
             commands::terminal::terminal_resize,
             commands::terminal::terminal_kill,
@@ -39,10 +64,13 @@ pub fn run() {
             commands::config::save_config,
             commands::workspace::load_workspace,
             commands::workspace::save_workspace,
+            commands::search::workspace_search,
+            commands::search::cancel_workspace_search,
             commands::files::get_documents_directory,
             commands::files::get_file_metadata,
             commands::files::list_directory,
             commands::files::read_text_file,
+            commands::files::export_help,
             commands::files::save_text_file,
             commands::files::read_binary_file,
             commands::files::read_binary_range,
@@ -64,6 +92,6 @@ pub fn run() {
             commands::review::review_reject,
             commands::files::rename_document,
         ])
-        .run(tauri::generate_context!())
+        .run(context)
         .expect("error while running tauri application");
 }

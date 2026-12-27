@@ -1,9 +1,10 @@
 import { invoke } from "@tauri-apps/api/core";
-import { isLegacyDocument, normalizeDocument } from "./migration";
-import { buildAnchor, resolveTextAnchor } from "./text-anchor";
+import { isLegacyDocument, normalizeDocument } from "./migration.ts";
+import { buildAnchor, resolveTextAnchor } from "./text-anchor.ts";
 import type {
   AnnotationDocument,
   AnnotationEntry,
+  AnnotationReply,
   AnnotationState,
   CellLocator,
   PageLocator,
@@ -218,6 +219,52 @@ export async function updateAnnotationText(id: string, text: string, tags?: stri
   if (!entry) return;
   entry.text = text;
   if (tags) entry.tags = tags;
+  entry.updatedAt = new Date().toISOString();
+  notify();
+}
+
+// Scope ownership to this WebView profile without writing a Windows user name to shared notes.
+function replyAuthor(create: boolean): string | null {
+  const key = 'quickedit.replyAuthor';
+  try {
+    let id = localStorage.getItem(key);
+    if (!id && create) {
+      id = newId();
+      localStorage.setItem(key, id);
+    }
+    return id;
+  } catch { return null; }
+}
+
+export function isOwnReply(reply: AnnotationReply): boolean {
+  return reply.source === 'user' && !!reply.authorId && reply.authorId === replyAuthor(false);
+}
+
+function replyParent(id: string): AnnotationEntry {
+  const matches = service.document?.annotations.filter(item => item.id === id);
+  if (matches?.length !== 1) throw new Error('无法确定原批注，请重新打开文件。');
+  return matches[0];
+}
+
+export function addAnnotationReply(id: string, text: string): void {
+  const entry = replyParent(id);
+  const body = text.trim();
+  if (!body) throw new Error('请填写回复内容。');
+  const authorId = replyAuthor(true);
+  if (!authorId) throw new Error('无法保存本机回复身份，请检查本地存储。');
+  const now = new Date().toISOString();
+  (entry.replies ??= []).push({ id: newId(), source: 'user', authorId, text: body, createdAt: now });
+  entry.updatedAt = now;
+  notify();
+}
+
+export function removeAnnotationReply(id: string, replyId: string): void {
+  const entry = replyParent(id);
+  const replies = entry.replies ?? [];
+  const found = replies.filter(reply => reply?.id === replyId);
+  if (!replyId || found.length !== 1 || !isOwnReply(found[0])) throw new Error('只能删除自己的回复。');
+  replies.splice(replies.indexOf(found[0]), 1);
+  if (!replies.length) delete entry.replies;
   entry.updatedAt = new Date().toISOString();
   notify();
 }

@@ -1,38 +1,106 @@
 # QuickEdit
 
-QuickEdit 是一个 **Windows 优先、轻量、本地、快速的文件编辑与阅读工作区**。
-
-它不是为了替代完整的 WPS、Microsoft Office 或 VS Code，而是为“打开本地文件、快速查看、简单编辑、批注和保存”这类高频任务提供更轻、更快、更集中的入口。
+QuickEdit 是 Windows 上的本地文档工作区。可以从一组文件里找到某段文字或一条批注，直接打开原文，编辑后对照磁盘版本检查改动。
 
 <p align="center">
   <a href="https://github.com/lan257/QuickEdit/releases">
-    <img src="https://img.shields.io/badge/QuickEdit-v2.2.0-5b6cf9" alt="QuickEdit v2.2.0" />
+    <img src="https://img.shields.io/badge/QuickEdit-v3.3.5-5b6cf9" alt="QuickEdit v3.3.5" />
   </a>
-  <img src="https://img.shields.io/badge/platform-Windows-0078d4" alt="Windows" />
+  <img src="https://img.shields.io/badge/Windows-x64-0078d4" alt="Windows x64" />
   <img src="https://img.shields.io/badge/license-private-lightgrey" alt="Private project" />
 </p>
+
+## 3.3.5 选择安装版
+
+两个安装包共用程序、设置和升级路径，任选一个即可。Windows x64 需要 Microsoft Edge WebView2 Runtime。
+
+| 下载 | 适用场景 |
+| --- | --- |
+| `QuickEdit-3.3.5-x64-setup.exe` | 只安装主程序。 |
+| `QuickEdit-3.3.5-x64-guide-setup.exe` | 从开始菜单打开 **QuickEdit 新手教程**。在当前用户的“文档”目录下的 `QuickEdit\新手教程` 练习 TXT、HTML、JSON、CSV 和 Markdown。安装会跳过同名文件，卸载后保留练习稿。 |
+| `QuickEdit-3.3.5-x64-portable.exe` | 放在个人可写目录中直接运行。可另行解压教程包，打开整个“新手教程”文件夹，先读 `00-从这里开始.txt`。 |
+
+**浏览工作区**　按 `Ctrl+P` 全局搜索。点工作区旁的 **＋** 新建或打开文档，用漏斗筛选已加载的文件。点 **…** 在侧栏右边连续调整文件排序和置顶区显示，左侧列表即时更新。按 `Esc`、点菜单外或再点 **…** 关闭。点标题栏左侧的按钮收起侧栏，点文件名复制完整路径。
+
+**定位章节**　点 **大纲** 旁的图钉固定标题列表，点放大镜搜索。正文区变窄时固定列表会让出空间，按 `Ctrl+Shift+O` 仍可查找标题。拉宽窗口后，列表自动恢复。
+
+<img src="docs/images/quickedit-331-workspace.png" alt="工作区、标签栏和固定大纲" width="100%" />
+
+**两个窗格独立选模式**　打开两份可编辑文本，点标签栏右侧的 **双文档**。在每侧标题旁单独点 **编辑** 或 **预览**。可以并排查看网页和 Markdown 的排版，也能对照只读的 JSON 修改通知。按 `Ctrl+S` 保存当前一侧。同一份 Markdown 或 HTML 按 `Ctrl+\` 实时分屏，点 **互换** 调换源码和预览的位置。
+
+**对照同一份文件的多个版本**　点 **版本 → 保存快照** 留下当前稿，未保存的文字也会记录。再次打开 **版本**，左侧选初稿，右侧选当前稿或另一份快照，点 **对比所选版本**。对比只读，不需要安装 Git。每个完整路径最多 20 份、共 8 MiB，单份最多 2 MiB、12 万行。达到上限需手动删除旧稿。快照只在手动保存时写入本机 WebView2 的 IndexedDB，路径和全文以明文存储。移动文件后快照仍归原路径，清除应用数据会丢失快照，重要内容请另行备份。
+
+**终端**　默认提供系统自带的 Windows PowerShell 和 cmd。升级时保留自建、修改过、隐藏或已设为默认的启动项。需要 PowerShell 7、Python 等程序时在 **启动项** 中添加。
+
+## 自定义终端和 Markdown 剪贴板
+
+打开 **终端 → 启动项** 或 **设置 → 运行器 → 管理终端与运行器**。程序、终端启动参数、文件扩展名和运行参数在同一个窗口编辑。可新增、改名、隐藏、删除或设置默认终端。程序缺失时可保留配置，点 **浏览** 选择程序后再启动。检测只查找文件。
+
+已安装 Python 启动器时，点 **新增**，名称和程序填 `py`，终端参数留空，扩展名填写 `.py`，运行参数填写 `{file}`。保存后从终端选择 `py` 打开交互环境，点击脚本的运行按钮执行磁盘上的文件。配置支持逐行输入参数，也可以在高级配置中复制整个数组迁移。请仅使用可信程序，参数按明文保存。
+
+打开 [桥下书市演示](examples/Markdown演示/00-从这里开始.md)，试试固定大纲、粘贴电子表格或截图。预览中右击表格可复制为电子表格或 Markdown，右击已加载的图片可复制图像。用 `Ctrl+Alt+I` 引用本地图片，`Ctrl+Alt+K` 插入链接。截图保存在文档旁的同名 `.assets` 目录，分享时一起带上。
+
+<img src="docs/images/quickedit-32-outline.png" alt="固定大纲与 Markdown 分屏预览" width="100%" />
+
+## 批注、回复与分屏
+
+默认使用独立批注。选中文字，按 `Ctrl+Alt+M` 留言。在右侧批注卡片点 **回复**，写完按 `Ctrl+Enter`。批注和回复自动保存到同目录的 `.qnote`，正文保持原样。工具栏、选区浮条和命令面板都会隐藏行内审阅入口。
+
+要把审阅意见写进正文，在 **设置 → 常用 → Markdown 批注方式** 选择 **行内 · CriticMarkup**。按 `Ctrl+Alt+R` 或点 **行内审阅** 打开当前文档的批注与修订列表，无需选中文字。可直接在预览中定位、回复和处理修订。按 `Ctrl+\` 切换实时分屏。要插入新文字，将光标放在编辑区，点 **行内审阅 → 在此新增**。
+
+<img src="docs/images/quickedit-31-split.png" alt="暖纸主题中的 Markdown 分屏、图片、表格和修订预览" width="100%" />
+
+| 想做的事 | 操作 | 结果 |
+| --- | --- | --- |
+| 记录个人意见 | 默认模式下选中文字，按 `Ctrl+Alt+M` | 批注单独保存到 `.qnote`，可在批注中心检索 |
+| 共享文字批注 | 行内模式下选中同一段内的普通文字，按 `Ctrl+Alt+M`，填写单行意见，可选署名 | 高亮和批注进入 Markdown 草稿，`Ctrl+S` 后随正文分享 |
+| 审阅团队文稿 | **行内审阅** 中按类型、署名或文本筛选，点行号定位 | 可回复留言、编辑批注、逐条接受或拒绝单行增删和替换。接受删除才会删掉原文 |
+| 清理批注和高亮 | 点 **删除批注**、**取消高亮** 或 **删除批注并取消高亮** | 保留正文。关闭窗口后可按 `Ctrl+Z` 撤销 |
+| 同时修改两份文档 | 打开两个可编辑的文本标签，点 **双文档** | 两侧分别编辑和撤销，`Ctrl+S` 保存当前一侧 |
+| 查找章节或调整布局 | `Ctrl+Shift+O` 打开大纲，拖动分隔线，双击复位 | Markdown 可切换同步滚动。Markdown 和 HTML 均可上下或左右实时预览 |
+
+切换模式保留原有数据。独立模式下，已有行内标记按普通 Markdown 显示。文件级批注、其他格式的批注和独立批注中心继续使用 `.qnote`。含回复的 `.qnote` 请用 3.3.3 或更新版本保存，旧版写回可能丢失回复。
+
+大型规则 Markdown 表格按页预览。输入页码，按 `Enter` 跳转。预览查找和复制到 Excel 只涉及当前页。复制 Markdown 可获取整表，切换到编辑可搜索全文。
+
+## 工作区
+
+从起始页打开文档或新增工作区。点侧栏的房子即可回到起始页，当前标签和未保存的编辑仍在本次会话里。
+
+按 `F1` 打开帮助，直接输入关键词搜索全文。用 `Enter` 和 `Shift+Enter` 查看下一处和上一处匹配。点 **导出帮助** 可将完整帮助另存为 Markdown 文件。
+
+**首次试用**可把便携版放在个人可写目录，配置、工作区、审阅记录和 WebView2 缓存保存在程序旁的 `QuickEditData` 中。**安装升级**请先保存并关闭旧版，安装版沿用当前用户的配置和单实例通道。两种版本都直接读写原文件和同目录的 `.qnote`，请避免同时编辑同一文件。Windows 集成设置对当前用户生效。
+
+| 快捷键 | 功能 | 操作 |
+| --- | --- | --- |
+| `Ctrl+P` | 快速打开 | 用文件名或相对路径定位工作区内尚未展开的文件 |
+| `Ctrl+Shift+F` | 正文搜索 | 查找普通文本和脚本，按回车直达匹配行，已编辑文本优先显示草稿 |
+| `Ctrl+Shift+M` | 批注中心 | 按内容或标签筛选，回车打开原文和目标批注 |
+| `Ctrl+Alt+R` | 行内批注管理 | 在 Markdown 行内模式下查找和处理当前文档的批注与修订 |
+| `Ctrl+K` 或 `Ctrl+Shift+P` | 命令面板 | 按操作名称或快捷键过滤可用命令 |
+| `Ctrl+Shift+D` | 文本对比 | 左侧选择磁盘文件或另一标签，右侧查看当前编辑，按 `Alt+↑` 或 `Alt+↓` 在差异间跳转 |
+
+搜索按需在本机运行。每次最多显示 500 条，遍历 50,000 项，累计读取 128 MiB。磁盘正文支持 UTF-8 和带 BOM 的 UTF-16，单文件最高 8 MiB，批注文件最高 2 MiB。跳过链接、重解析点、依赖与构建目录。文本对比为只读，每侧最多 12 万行和 8,388,608 个 UTF-16 代码单元，复杂差异可能使用近似对齐。
 
 ## 界面预览
 
 <p align="center">
-  <img src="docs/images/quickedit-editor.png" alt="QuickEdit Markdown 预览界面" width="48%" />
-  <img src="docs/images/quickedit-terminal.png" alt="QuickEdit 内置终端界面" width="48%" />
+  <img src="docs/images/quickedit-31-critic.png" alt="单条修订与评论检索" width="48%" />
+  <img src="docs/images/quickedit-31-table.png" alt="Markdown 表格编辑" width="48%" />
 </p>
 
-> 展示图来自 `2.1.0` 界面，已对本机文件路径做脱敏处理。
+<p align="center">
+  <img src="docs/images/quickedit-3-home.png" alt="QuickEdit 3 起始页" width="48%" />
+  <img src="docs/images/quickedit-3-compare.png" alt="QuickEdit 3 文本对比" width="48%" />
+</p>
 
-## 为什么需要 QuickEdit
+> 界面使用示例文件展示。
 
-在日常使用 WPS、VS Code 等工具时，从零启动应用并打开一个 Excel、DOCX、PDF 或 Markdown 文档，通常需要等待较长时间才能进入正常的编辑或阅读状态。
+## 试一次保存前检查
 
-QuickEdit 的核心目标，就是降低这类高频操作的启动成本：
-
-- **从零打开**：在开发者本机的实际使用体验中，打开 Excel、DOCX、PDF、Markdown 等文件，通常不超过 5 秒即可进入编辑或渲染状态；
-- **连续打开**：QuickEdit 已启动时，继续打开新的文档通常不到 1 秒；
-- **按需加载**：先加载工作区和文件元数据，选中文件后才加载正文或对应解析器；
-- **低干扰工作流**：不需要为了查看一个文件启动一整套重量级应用。
-
-> 以上时间是当前开发者本机的实际体验描述，不是对所有电脑、文件大小和文件复杂度的统一性能承诺。实际耗时会受到硬件、文件结构和解析复杂度影响。
+1. 用“新增工作区”打开一个示例目录，按 `Ctrl+P` 输入文件名，打开一个普通文本文件。
+2. 输入一行容易辨认的文字，按 `Ctrl+Shift+F` 搜索这段文字，回车后应选中草稿中的匹配内容。
+3. 按 `Ctrl+Shift+D`，选择“与磁盘版本对比”。右侧显示新增行。按 `Esc` 返回编辑器，确认后按 `Ctrl+S` 保存。
 
 ## 产品定位
 
@@ -73,7 +141,7 @@ QuickEdit 更像是“本地文件工作台”，而不是传统意义上的办�
 
 ### 简单、可靠、低侵入
 
-QuickEdit 不直接把批注写入原文件，而是使用同目录伴生的 `.qnote` 文件保存批注；保存时关注外部修改检测、原子写入和文件内容安全，尽量不破坏用户原有文件。
+默认批注保存在同目录的 `.qnote` 文件中，原文保持不变。行内批注和接受或拒绝修订会修改 Markdown 草稿，保存前可与磁盘版本对比。
 
 ## 主要能力
 
@@ -91,8 +159,9 @@ QuickEdit 不直接把批注写入原文件，而是使用同目录伴生的 `.q
 
 - 支持 UTF-8、UTF-8 BOM、UTF-16；
 - 文本编辑、保存和外部修改检测；
-- Markdown 编辑与预览双模式；
-- 预览不会修改原始 Markdown 内容；
+- Markdown 编辑、分屏与预览三种视图。仅查看预览不会修改原文。
+- **图片** 插入本机引用，同盘优先使用相对路径。支持 PNG、JPEG、GIF、WebP、BMP、AVIF，本地单图上限 32 MiB。可用 `![图名|360](图.png)` 或 `![[图.png|360]]` 指定宽度。点击图片放大，带链接图片用 `Alt+单击`。远程图片按域名提示手动加载。
+- **表格** 或 `Ctrl+Alt+T` 在光标处新建或编辑表格。选中制表符分隔的文字可按首行表头转换。支持多格粘贴、增删行列、对齐。单元格限单行，最多 100 个数据行、24 列。应用后会规范表格边线与空格，可整次撤销。
 - `Ctrl+F` 查找、`Ctrl+H` 替换；
 - 支持上一个/下一个、大小写匹配、单次替换和全部替换。
 
@@ -112,14 +181,17 @@ QuickEdit 不直接把批注写入原文件，而是使用同目录伴生的 `.q
 
 ### 批注
 
-- 批注保存为原文件同目录的伴生 `.qnote` 文件；
-- 不直接修改原文件；
+- 独立批注支持标签、处理状态和回复。可单独删除本机身份写的回复，清除应用数据会重置本机身份。
+- Markdown 行内支持 `{++新增++}`、`{--删除--}`、`{~~旧~>新~~}`、`{==高亮==}` 与 `{>>批注<<}`。带署名的选区批注如 `{==预算==}{>>Ada|NOTE: 请确认金额<<}`。
+- 行内批注和高亮可跨同一段内的普通换行。跨段、强制换行、代码、链接和复杂格式请使用独立批注。留言本身限单行。
+- 行内回复沿用[团队示例](https://github.com/idea-zone/Typora-V2-CriticMarkup-Setup/blob/main/examples/Review-demo.md)的消息编号和回复关系。可继续回复已有回复。删除父留言前请先处理其回复。修订列表跳过代码、嵌套和已划去的标记。
 - 支持全文、文本选区、PDF 页面、Excel 单元格和 Markdown 预览选区；
 - 文件改名时同步更新批注关联路径。
 
 ### 内置终端
 
-- 支持 PowerShell 与 `cmd.exe`；
+- 启动项支持自定义程序。可编辑或删除全部预设，无默认项时用系统 PowerShell 打开新终端。
+- 在 cmd 等会话里用 `Ctrl+V`、`Ctrl+Shift+V`、`Shift+Insert` 或右键粘贴。含换行或控制字符的文本先预览确认。
 - 根据 Workspace、当前文件或默认目录确定 cwd；
 - 支持多个终端会话、切换、重启和关闭；
 - 使用 Ctrl+反引号键快速打开或关闭终端面板；
@@ -131,11 +203,9 @@ QuickEdit 不直接把批注写入原文件，而是使用同目录伴生的 `.q
 - 资源管理器右键菜单 / Open With；
 - 本地文件操作统一通过 Rust command 层完成。
 
-## V1 与 V2
+## V1 与 V2 版本沿革
 
 ### V1：稳定基础版本
-
-当前版本：**`2.2.0`**。
 
 V1 定位为 QuickEdit 的稳定基础版本，重点是维护和完善已有能力：
 
@@ -183,7 +253,7 @@ V2 backlog（单一入口为 `docs/QuickEdit_Undeveloped_v2.md`，其 §11 状�
 - MCP Bridge（`quickedit-mcp` stdio + 本地 IPC），让 Agent 直接调用 review.begin / track / capture / get / history；审批动作仍只在界面完成；
 - SheetJS 解析移入 Web Worker；超大 CSV 分段只读加载；
 - MCP sidecar 随安装包分发；
-- 崩溃恢复与自动保存草稿；外部修改冲突检测与简单合并；轻量 Workspace 搜索；
+- 崩溃恢复与自动保存草稿、外部修改冲突检测与简单合并。
 - 2026-09-22/09-24 三轮复验待办共 13 条已全部实现，随 `2.2.0` 发布（清单见 `docs/QuickEdit_Undeveloped_v2.md` §12）。
 
 QuickEdit 不默认演进为：
@@ -216,9 +286,9 @@ QuickEdit 不默认演进为：
 
 ### 环境要求
 
-- Node.js
-- pnpm
-- Rust / cargo
+- Node.js 24、pnpm 10
+- Rust MSVC 工具链、Visual Studio C++ 生成工具和 Windows SDK
+- Microsoft Edge WebView2 运行时
 
 ### 安装与开发运行
 
@@ -242,8 +312,11 @@ cargo test --manifest-path src-tauri/Cargo.toml
 ### 打包发布
 
 ```powershell
-pnpm tauri build
+.\scripts\build-installers.ps1
+pnpm tauri build --no-bundle --features portable
 ```
+
+第一条命令将两个 x64 安装包写入 `src-tauri/target/release/installers`。第二条命令生成便携版 `src-tauri/target/release/quickedit.exe`，再次构建其他版本之前请先复制出来。单独分发教程时，将 `examples/Markdown演示` 整个目录复制到 `examples/新手教程` 的发行副本内，保留素材和旁注。
 
 ## 项目结构
 
@@ -255,7 +328,7 @@ QuickEdit/
 │   ├── core/               # 类型、HandlerRegistry、路径/格式化工具
 │   ├── editor/             # CodeMirror 编辑器封装
 │   ├── annotations/        # 批注服务、锚点、各视图渲染器、面板 UI
-│   ├── features/           # 终端、Runner、HTML 预览、审阅
+│   ├── features/           # 工作区搜索、文本对比、终端、Runner、HTML 预览、审阅
 │   ├── handlers/           # 各格式 Handler（按需动态加载）
 │   ├── ui/                 # DOM 元素、视图切换、菜单、提示
 │   ├── styles.css          # 样式与主题 token
@@ -291,15 +364,12 @@ QuickEdit/
 
 ## 版本与验证
 
-当前版本号在以下文件保持一致：
-
-- `package.json`：`2.2.0`；
-- `src-tauri/tauri.conf.json`：`2.2.0`；
-- `src-tauri/Cargo.toml`：`2.2.0`。
+`package.json`、`src-tauri/tauri.conf.json`、`src-tauri/Cargo.toml` 和 `src-tauri/Cargo.lock` 中的应用版本均为 `3.3.5`。
 
 推荐在提交前执行：
 
 ```powershell
+pnpm test
 pnpm build
 cargo test --manifest-path src-tauri/Cargo.toml
 ```

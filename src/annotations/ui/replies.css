@@ -1,0 +1,21 @@
+.note-card .note-foot { flex-wrap: wrap; gap: 4px; }
+.note-card .note-actions { margin-left: auto; align-items: center; }
+.note-reply, .note-reply-remove { border: 0; padding: 3px 0; font-size: 10px; color: var(--accent-strong); background: transparent; }
+.note-reply { margin-right: 10px; font-weight: 600; }
+.note-reply:hover { text-decoration: underline; }
+.note-replies { margin-top: 10px; border-left: 2px solid var(--accent-line); padding-left: 9px; }
+.note-reply-item { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.55; font-size: 11px; }
+.note-reply-item + .note-reply-item { margin-top: 8px; }
+.note-reply-meta { display: flex; gap: 7px; align-items: baseline; color: var(--accent-strong); font-size: 10px; }
+.note-reply-meta time, .note-reply-dialog small { color: var(--muted); }
+.note-reply-remove { margin-left: auto; color: var(--muted); }
+.note-reply-remove:hover { color: var(--danger); }
+.note-reply-dialog { width: min(390px, 90vw); padding: 18px; color: var(--text); background: var(--panel); border: 1px solid var(--line); border-radius: 14px; box-shadow: var(--shadow); font-size: 14px; }
+.note-reply-dialog::backdrop { background: rgba(18, 23, 37, .32); }
+.note-reply-dialog blockquote { margin: 12px 0; padding: 6px 10px; border-left: 3px solid var(--accent); background: var(--accent-soft); font-size: 12px; line-height: 1.6; max-height: 16vh; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
+.note-reply-input { display: block; width: 100%; margin: 8px 0; border: 1px solid var(--line); border-radius: 8px; padding: 9px; resize: vertical; color: var(--text); background: var(--surface); font: inherit; line-height: 1.5; }
+.note-reply-input:focus { outline: 2px solid var(--accent); }
+.note-reply-dialog footer { display: flex; align-items: center; gap: 8px; margin-top: 14px; }
+.note-reply-dialog footer small { margin-right: auto; font-size: 11px; }
+.note-confirm footer { justify-content: flex-end; }
+.note-confirm .note-confirm-delete { color: var(--danger); }

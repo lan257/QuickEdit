@@ -1,4 +1,7 @@
 import MarkdownIt, { type Token } from "markdown-it";
+import { installImageSyntax } from "../../features/markdown/image-syntax";
+import { installCriticPreview, inlinePreviewEnabled, previewNote, type CriticItem } from '../../features/markdown/critic-model';
+import { installTablePages, visiblePages } from '../../features/markdown/table-pages';
 import type { ResolvedAnnotation, TextRange } from "../types";
 
 // Both DOM Range and the editor address UTF-16 code units. Keep linear runs
@@ -11,6 +14,9 @@ interface Span {
 const parser = new MarkdownIt({ html: false, linkify: false, typographer: false });
 const validateLink = parser.validateLink;
 parser.validateLink = (url) => /^file:\/\/\//i.test(url) || validateLink(url);
+installImageSyntax(parser);
+installCriticPreview(parser, inlinePreviewEnabled);
+installTablePages(parser);
 parser.core.ruler.disable("text_join"); // retain text_special.markup for entities and escapes
 
 // Markdown-it has line maps for blocks but no offsets on inline tokens. Record
@@ -73,14 +79,14 @@ function mapAutolink(raw: string, visible: string, pos: number, emit: (text: str
   emit(raw.slice(at), pos + at, pos + raw.length);
 }
 
-function markdownSpans(source: string, text: string): Span[] {
+function markdownSpans(source: string, text: string, tablePages: Map<number,number>): Span[] {
   const starts = [0];
   for (const match of source.matchAll(/\r\n?|\n/g)) starts.push(match.index! + match[0].length);
   const spans: Span[] = [];
   let dom = 0;
   let row = 0;
   let cellStart = 0;
-  for (const block of parser.parse(source, {})) {
+  for (const block of parser.parse(source, { tablePages })) {
     if (block.type === "tr_open" && block.map) {
       row = block.map[0];
       cellStart = starts[row];
@@ -118,6 +124,15 @@ function markdownSpans(source: string, text: string): Span[] {
     for (const token of block.children ?? []) {
       const next = nextPosition.get(token) ?? block.content.length;
       switch (token.type) {
+        case 'critic_preview': {
+          const { before, after, note } = token.meta!.item as CriticItem;
+          const inner = pos + 3;
+          if (before) emit(before, inner, inner + before.length);
+          if (after) emit(after, pos + token.markup.length - 3 - after.length, pos + token.markup.length - 3);
+          if (note) emit(previewNote(token.meta!.item as CriticItem), inner, pos + token.markup.length - 3);
+          pos += token.markup.length;
+          break;
+        }
         case "text":
           if (urlEnd > pos) {
             mapAutolink(block.content.slice(pos, urlEnd), token.content, pos, emit);
@@ -162,14 +177,17 @@ function markdownSpans(source: string, text: string): Span[] {
   return /^\s*$/.test(text.slice(dom)) ? spans : [];
 }
 
-const cache = new WeakMap<HTMLElement, { source: string; text: string; spans: Span[] }>();
+const cache = new WeakMap<HTMLElement, { source: string; text: string; pages: string; spans: Span[] }>();
+export function clearPreviewProjection(root: HTMLElement) { cache.delete(root); }
 function projection(root: HTMLElement, source: string): Span[] {
   const text = root.textContent ?? "";
   const previous = cache.get(root);
-  if (previous?.source === source && previous.text === text) return previous.spans;
+  const tablePages = visiblePages(root);
+  const pages = JSON.stringify([...tablePages]);
+  if (previous?.source === source && previous.text === text && previous.pages === pages) return previous.spans;
   const whole = { start: 0, end: text.length };
-  const spans = source === text ? [{ source: whole, preview: whole }] : markdownSpans(source, text);
-  cache.set(root, { source, text, spans });
+  const spans = source === text ? [{ source: whole, preview: whole }] : markdownSpans(source, text, tablePages);
+  cache.set(root, { source, text, pages, spans });
   return spans;
 }
 
@@ -192,6 +210,18 @@ function convert(spans: Span[], range: TextRange, from: keyof Span): TextRange |
     start: first[to].start + (linear(first) ? Math.max(0, range.start - first[from].start) : 0),
     end: last[to].end - (linear(last) ? Math.max(0, last[from].end - range.end) : 0),
   };
+}
+
+export function previewTarget(root: HTMLElement, source: string, range: TextRange) {
+  const offset = convert(projection(root, source), range, 'source')?.start;
+  if (offset == null) return null;
+  const walker = root.ownerDocument.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  let at = 0;
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    at += node.nodeValue?.length ?? 0;
+    if (at > offset) return node.parentElement;
+  }
+  return null;
 }
 
 export function mapPreviewSelection(root: HTMLElement, source: string): TextRange | null {

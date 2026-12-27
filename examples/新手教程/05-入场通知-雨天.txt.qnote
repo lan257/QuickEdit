@@ -1,0 +1,23 @@
+{
+  "version": 2,
+  "target": {
+    "name": "05-入场通知-雨天.txt",
+    "size": 507,
+    "modifiedTime": 1798298757549
+  },
+  "updatedAt": "2026-12-26T15:27:21.547Z",
+  "annotations": [
+    {
+      "id": "8098aa22-e025-4106-ad34-58d5f4ec760c",
+      "scope": "general",
+      "status": "resolved",
+      "tags": [
+        "3.3"
+      ],
+      "source": "agent",
+      "text": "[Agent: Codex, 2026-12-26] 沿用室内预案，只替换场地、入口和换书台位置三行，便于跳转差异及试存快照。",
+      "createdAt": "2026-12-26T15:27:21.547Z",
+      "updatedAt": "2026-12-26T15:27:21.547Z"
+    }
+  ]
+}

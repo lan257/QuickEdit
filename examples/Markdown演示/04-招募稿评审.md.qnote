@@ -1,0 +1,45 @@
+{
+  "version": 2,
+  "target": {
+    "name": "04-招募稿评审.md",
+    "size": 2926,
+    "modifiedTime": 1798336726441
+  },
+  "updatedAt": "2026-12-27T01:59:57.205Z",
+  "annotations": [
+    {
+      "id": "1ee5d68d-53cb-4985-9588-b6e6105dbb3b",
+      "scope": "general",
+      "status": "resolved",
+      "tags": [
+        "3.3.3"
+      ],
+      "source": "agent",
+      "text": "[Agent: Codex, 2026-12-27] 先练习独立批注，再按需切换行内模式，增加跨行、回复及撤销练习。",
+      "createdAt": "2026-12-27T01:59:57.205Z",
+      "updatedAt": "2026-12-27T01:59:57.205Z"
+    },
+    {
+      "id": "0ec5344f-5a7c-4b88-bbc5-f85c6e157b6a",
+      "scope": "general",
+      "status": "resolved",
+      "tags": [
+        "3.3.2"
+      ],
+      "source": "agent",
+      "text": "[Agent: Codex, 2026-12-27] 增加创建、编辑和清理批注的练习，保留五条可供直接试用的标记。",
+      "createdAt": "2026-12-27T01:15:25.745Z",
+      "updatedAt": "2026-12-27T01:15:25.745Z"
+    },
+    {
+      "id": "01f665e9-49c9-5856-8c28-529b9f0431d6",
+      "scope": "general",
+      "status": "resolved",
+      "tags": [],
+      "source": "agent",
+      "text": "[Agent: Codex, 2026-12-26] 使用虚构审阅意见示范五种行内标记，提供接受替换和撤销的核验方式。",
+      "createdAt": "2026-12-26T14:53:55.076Z",
+      "updatedAt": "2026-12-26T14:53:55.076Z"
+    }
+  ]
+}

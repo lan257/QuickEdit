@@ -1,0 +1,21 @@
+{
+  "version": 2,
+  "target": {
+    "name": "02-物料报价.md",
+    "size": 2017,
+    "modifiedTime": 1798296814627
+  },
+  "updatedAt": "2026-12-26T14:53:34.627Z",
+  "annotations": [
+    {
+      "id": "9f5aa458-44fd-572b-b329-c41f35b4f409",
+      "scope": "general",
+      "status": "resolved",
+      "tags": [],
+      "source": "agent",
+      "text": "[Agent: Codex, 2026-12-26] 提供含税报价与可粘贴的制表符数据，以行小计和预算余额核对粘贴结果。",
+      "createdAt": "2026-12-26T14:53:34.627Z",
+      "updatedAt": "2026-12-26T14:53:34.627Z"
+    }
+  ]
+}

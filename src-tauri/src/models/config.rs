@@ -116,6 +116,7 @@ impl Default for HandlerConfig {
 pub struct AnnotationConfig {
     pub enabled: bool,
     pub extension: String,
+    pub markdown_inline: bool,
 }
 
 impl Default for AnnotationConfig {
@@ -123,6 +124,7 @@ impl Default for AnnotationConfig {
         Self {
             enabled: true,
             extension: ".qnote".to_string(),
+            markdown_inline: false,
         }
     }
 }
@@ -174,6 +176,10 @@ impl Default for ShellConfig {
 #[derive(Debug, Serialize, Deserialize, Clone)]
 #[serde(rename_all = "camelCase", default)]
 pub struct RunnerConfig {
+    pub id: String,
+    pub terminal_args: Vec<String>,
+    pub terminal_default: bool,
+    pub terminal_hidden: bool,
     pub name: String,
     pub extensions: Vec<String>,
     pub shell: String,
@@ -184,6 +190,10 @@ pub struct RunnerConfig {
 impl Default for RunnerConfig {
     fn default() -> Self {
         Self {
+            id: String::new(),
+            terminal_args: Vec::new(),
+            terminal_default: false,
+            terminal_hidden: false,
             name: String::new(),
             extensions: Vec::new(),
             shell: "powershell".to_string(),
@@ -204,6 +214,8 @@ pub struct AppConfig {
     pub shell: ShellConfig,
     pub appearance: AppearanceConfig,
     pub runners: Vec<RunnerConfig>,
+    pub profiles_initialized: bool,
+    pub system_presets_only: bool,
 }
 
 impl Default for AppConfig {
@@ -217,6 +229,8 @@ impl Default for AppConfig {
             shell: ShellConfig::default(),
             appearance: AppearanceConfig::default(),
             runners: Vec::new(),
+            profiles_initialized: false,
+            system_presets_only: false,
         }
     }
 }
