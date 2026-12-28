@@ -17,7 +17,7 @@ import { createOutline } from './features/markdown/outline';
 import { pasteMarkdown, previewMenu, replaceSelection } from './features/markdown/clipboard';
 import "@xterm/xterm/css/xterm.css";
 import { invoke } from "@tauri-apps/api/core";
-import { setupMcp, mcpRoot, setMcp, restoreMcp } from './mcp/bridge';
+import { setupMcp, mcpRunning, setMcp, restoreMcp } from './mcp/bridge';
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { listen } from "@tauri-apps/api/event";
 import { writeText } from "@tauri-apps/plugin-clipboard-manager";
@@ -411,10 +411,59 @@ const collections = new SidebarCollections({
     return iconFor({ kind: ref.kind, extension });
   },
   openFile: path => void openShortcut(path),
+  documentActions: shortcutActions,
   readFolder: async path => (await invoke<FileMetadata[]>("list_directory", { path })).map(createFileOrFolderNode),
   copy: copyPath,
   reveal: path => void revealNode({ path }),
 });
+
+function shortcutActions(ref: Shortcut): MenuItem[] {
+  const file = ref.kind === 'file';
+  const item = (label:string, operation:ShortcutOperation, disabled = false):MenuItem => ({
+    label, disabled: saving || disabled, action: () => void runShortcut(ref, operation),
+  });
+  return [
+    ...(file ? [
+      item('在另一侧打开', 'pair', !activeSession || !!largeText || !activeNode || samePath(activeNode.path, ref.path)),
+      item('对比文本…', 'compare'),
+      item('重新加载', 'reload'),
+    ] : []),
+    item('重命名', 'rename'),
+  ];
+}
+
+type ShortcutOperation = 'pair' | 'compare' | 'reload' | 'rename';
+async function runShortcut(ref:Shortcut, operation:ShortcutOperation):Promise<void> {
+  if (saving) return;
+  const {path} = ref;
+  const first = activeNode;
+  try {
+    const metadata = await invoke<FileMetadata>('get_file_metadata', {path});
+    if (metadata.isDirectory !== (ref.kind !== 'file')) throw new Error('目标类型已改变，请刷新目录');
+    if (saving) return;
+    const node = tabs.find(path)?.node ?? findLoadedNode(path) ?? createFileOrFolderNode(metadata);
+    if (operation === 'rename') return renameNode(node);
+    if (operation === 'reload') return await reloadNode(node);
+    if (first !== activeNode) return;
+    if (operation === 'compare') {
+      await openNode(node);
+      if (activeNode !== node) return;
+      if (activeSession && !largeText) hub.show('compare');
+      else showToast('此文件不支持文本对比', true);
+      return;
+    }
+    if (!first || !activeSession || largeText || samePath(first.path,path)) return;
+    if (!tabs.find(path)?.editor) {
+      await openNode(node);
+      if (activeNode !== node) return;
+      await openNode(first);
+    }
+    if (activeNode !== first) return;
+    const other = tabs.find(path);
+    if (!other?.editor || !other.session) return showToast('此文件不支持分栏编辑', true);
+    startPair(other.node);
+  } catch (error) { showToast(failureMessage(error), true); }
+}
 
 async function openShortcut(path: string): Promise<void> {
   if (saving) return;
@@ -2477,16 +2526,48 @@ function closeNamePrompt(): void {
   nameOverlayElement.classList.add("hidden");
 }
 
-let proposedRoot = '';
 const mcpEnabled = byId('mcpEnabled') as HTMLInputElement;
+const mcpBackground = byId('mcpBackground') as HTMLInputElement;
+type BackgroundStatus = { available: boolean; enabled: boolean };
+let background: BackgroundStatus = { available: false, enabled: false };
+let changingMcp = false;
+
+function syncBackgroundControls(): void {
+  byId('backgroundOptions').classList.toggle('hidden', !background.available);
+  byId('backgroundWarning').classList.toggle('hidden', !background.enabled || mcpRunning());
+  byId('backgroundExitRow').classList.toggle('hidden', !background.enabled || !mcpRunning());
+  mcpBackground.disabled = !mcpEnabled.checked;
+  if (!mcpEnabled.checked) mcpBackground.checked = false;
+  winCloseButton.title = background.enabled && mcpRunning() ? '关闭窗口，MCP 继续在后台运行' : '关闭';
+}
+mcpEnabled.addEventListener('change', syncBackgroundControls);
+
+async function saveMcpOptions(): Promise<void> {
+  const enabled = mcpEnabled.checked;
+  const resident = enabled && background.available && mcpBackground.checked;
+  changingMcp = true;
+  try {
+    // Revoke the address before waiting for Windows task cleanup.
+    await setMcp(enabled);
+    if (resident !== background.enabled) {
+      await invoke('background_set', { enabled: resident });
+      background.enabled = resident;
+    }
+  } catch (error) {
+    if (background.available) background = await invoke<BackgroundStatus>('background_status').catch(() => background);
+    mcpEnabled.checked = mcpRunning();
+    mcpBackground.checked = background.enabled;
+    throw new Error(`MCP ${mcpRunning() ? '已启用' : '未运行'}，${failureMessage(error)}`);
+  } finally {
+    changingMcp = false;
+    syncBackgroundControls();
+  }
+}
+
 function openSettings(): void {
-  const folders = roots.filter(root => root.kind === 'workspace');
-  const current = activeNode;
-  proposedRoot = mcpRoot() || (current && folders.filter(root => root === current || workspaceRootFor(current,root))
-    .sort((a,b) => b.path.length-a.path.length)[0]?.path) || (folders.length === 1 ? folders[0].path : '');
-  mcpEnabled.checked = !!mcpRoot();
-  mcpEnabled.disabled = !proposedRoot;
-  byId('mcpHint').textContent = proposedRoot ? `仅本机 · ${proposedRoot} · F1 查看连接方法` : '请先打开工作区中的文件 · F1 查看连接方法';
+  mcpEnabled.checked = mcpRunning();
+  mcpBackground.checked = background.enabled;
+  syncBackgroundControls();
   textExtensionsInput.value = config.handlers.text.extensions.join(", ");
   maxTextSizeInput.value = String(Math.max(1, config.editor.maxTextFileSizeMb));
   confirmCloseInput.checked = config.editor.confirmBeforeCloseUnsaved;
@@ -2503,6 +2584,7 @@ function openSettings(): void {
 
 function restoreSettingsDefaults(): void {
   mcpEnabled.checked = false;
+  syncBackgroundControls();
   textExtensionsInput.value = fallbackConfig.handlers.text.extensions.join(", ");
   maxTextSizeInput.value = String(fallbackConfig.editor.maxTextFileSizeMb);
   confirmCloseInput.checked = fallbackConfig.editor.confirmBeforeCloseUnsaved;
@@ -2643,7 +2725,7 @@ async function saveSettings(): Promise<void> {
       updateAnnotationBubble();
       refreshFindForDocumentChange();
     }
-    await setMcp(mcpEnabled.checked ? proposedRoot : '');
+    await saveMcpOptions();
     terminalFeature.setProfiles(entries(config.runners));
     closeSettings();
     updateHeader();
@@ -2741,16 +2823,20 @@ async function createDocument(parent: TreeNode, name: string): Promise<void> {
 
 function replacePathPrefix(path: string, oldPath: string, newPath: string): string {
   const oldNormalized = oldPath.replace(/[\\/]+$/, "");
-  const lowerPath = path.toLowerCase();
-  const lowerOld = oldNormalized.toLowerCase();
+  const lowerPath = path.replace(/\\/g, '/').toLowerCase();
+  const lowerOld = oldNormalized.replace(/\\/g, '/').toLowerCase();
   if (lowerPath === lowerOld) return newPath;
-  if (lowerPath.startsWith(`${lowerOld}\\`) || lowerPath.startsWith(`${lowerOld}/`)) {
+  if (lowerPath.startsWith(`${lowerOld}/`)) {
     return `${newPath}${path.slice(oldNormalized.length)}`;
   }
   return path;
 }
 
 function rewriteNodePaths(node: TreeNode, oldPath: string, newPath: string): void {
+  if (samePath(node.path, oldPath)) {
+    node.name = basename(newPath);
+    if (node.kind === 'file') node.extension = node.name.includes('.') ? node.name.slice(node.name.lastIndexOf('.')).toLowerCase() : '';
+  }
   node.path = replacePathPrefix(node.path, oldPath, newPath);
   for (const child of node.children) rewriteNodePaths(child, oldPath, newPath);
 }
@@ -2771,11 +2857,15 @@ async function renameDocument(node: TreeNode, newName: string): Promise<void> {
   if (saving) return;
   endPair();
   const oldPath = node.path;
+  const affectsActive = activeNode && (samePath(activeNode.path, oldPath) || replacePathPrefix(activeNode.path, oldPath, '') !== activeNode.path);
   const renamedTabs = tabs.items.filter(tab => samePath(tab.node.path, oldPath));
   try {
     const metadata = await invoke<FileMetadata>("rename_document", { path: oldPath, newName });
     for (const root of roots) rewriteNodePaths(root, oldPath, metadata.path);
-    for (const tab of tabs.items) tab.node.path = replacePathPrefix(tab.node.path, oldPath, metadata.path);
+    for (const tab of tabs.items) {
+      tab.node.path = replacePathPrefix(tab.node.path, oldPath, metadata.path);
+      if (tab.session) tab.session = { ...tab.session, path: tab.node.path };
+    }
     collections.rewrite(path => replacePathPrefix(path, oldPath, metadata.path));
     collections.refreshFolder(directoryOf(oldPath));
     for (const tab of renamedTabs) {
@@ -2793,7 +2883,7 @@ async function renameDocument(node: TreeNode, newName: string): Promise<void> {
     renderTree();
     updateHeader();
     if (largeText) largeText.path = replacePathPrefix(largeText.path, oldPath, metadata.path);
-    if (activeNode?.kind === "file" && (containsNode(node, activeNode) || renamedTabs.some(tab => tab.node === activeNode))) {
+    if (activeNode?.kind === "file" && affectsActive) {
       if (activeDocumentHandler()?.save) {
         // 重新挂载时让表格使用改名后的保存路径。
         const target = activeNode;
@@ -3217,11 +3307,30 @@ function bindEvents(): void {
   }, true);
   if (hasTauriRuntime()) {
     const appWindow = getCurrentWindow();
-    void appWindow.onCloseRequested(async event => {
-      const dirty = tabs.items.filter(tab => tab.node.dirty).length;
-      if (saving || (dirty && config.editor.confirmBeforeCloseUnsaved && !window.confirm(`有 ${dirty} 个文件未保存，放弃修改并退出？`))) event.preventDefault();
-      else await collections.flushPins();
+    let closing = false;
+    const closeEditor = async (exit: boolean) => {
+      if (closing || saving || changingMcp || settingsSaveButton.disabled) return;
+      closing = true;
+      try {
+        const hide = !exit && background.enabled && mcpRunning();
+        const dirty = tabs.items.filter(tab => tab.node.dirty).length;
+        if (dirty && config.editor.confirmBeforeCloseUnsaved && !window.confirm(hide
+          ? `有 ${dirty} 个文件未保存。保留编辑内容并转到后台？请在关机前返回保存。`
+          : `有 ${dirty} 个文件未保存，放弃修改并退出？`)) return;
+        await collections.flushPins();
+        if (hide) await appWindow.hide();
+        else await appWindow.destroy();
+      } catch (error) {
+        showToast(failureMessage(error), true);
+      } finally {
+        closing = false;
+      }
+    };
+    void appWindow.onCloseRequested(event => {
+      event.preventDefault();
+      return closeEditor(false);
     });
+    byId('backgroundExit').addEventListener('click', () => void closeEditor(true));
     winMinimizeButton.addEventListener("click", () => void appWindow.minimize());
     winMaximizeButton.addEventListener("click", () => void appWindow.toggleMaximize());
     winCloseButton.addEventListener("click", () => void appWindow.close());
@@ -3541,6 +3650,14 @@ async function initialize(): Promise<void> {
     /* 启动参数读取失败不阻塞主流程 */
   }
   await restoreMcp().catch(error => showToast(failureMessage(error), true));
+  try {
+    background = await invoke<BackgroundStatus>('background_status');
+    mcpEnabled.checked = mcpRunning();
+    mcpBackground.checked = background.enabled;
+    syncBackgroundControls();
+  } catch (error) {
+    showToast(`无法读取后台运行设置：${failureMessage(error)}`, true);
+  }
   void listen<string[]>("open-paths", (event) => {
     if (event.payload.length > 0) void openPaths(event.payload);
     void bringWindowToFront();

@@ -1,3 +1,5 @@
+import { invoke } from '@tauri-apps/api/core';
+import type { TextDocument } from '../core/types';
 import type { Context } from './context';
 import { compareLines } from '../features/compare/diff.ts';
 import { checkSpace, limits, listSnapshots, measure, readSnapshots, saveSnapshot, usage } from '../features/history/store.ts';
@@ -57,7 +59,6 @@ export async function snapshot(args: Args, ctx: Context) {
     return { snapshotId: created.id, name: created.name, revision };
   }
   if (action !== 'read' && action !== 'diff' && action !== 'request_restore') throw new Error('未知快照操作。');
-  if (!ctx.history) throw new Error('未授权访问历史正文。');
   const id = required(args, 'snapshotId');
   if (action === 'request_restore' && args.revision !== revision) throw new Error('文档版本已变化，请重新对比。');
   const ids = [id];
@@ -73,7 +74,17 @@ export async function snapshot(args: Args, ctx: Context) {
   const row = rows.find(entry => entry.id === id);
   if (!row) throw new Error('快照已被移除。');
   checkSpace(rows, measure(text));
-  const { confirmRestore } = await import('./snapshot-dialog.ts');
   await ctx.check();
-  return confirmRestore(ctx, row, saved, changes(text, saved));
+  const [current] = await readSnapshots(path, [id]);
+  if (current !== saved) throw new Error('快照内容发生变化，已停止恢复。');
+  const disk = await invoke<TextDocument>('read_text_file', { path });
+  if (disk.content !== text) throw new Error('文件已变化，请重新对比。');
+  const [backup] = await saveSnapshot(path, text, 'MCP · 恢复前保护快照');
+  await ctx.check();
+  await invoke('save_text_file', {
+    path, content: saved, encoding: disk.encoding,
+    expectedSize: disk.size, expectedModifiedTime: disk.modifiedTime,
+  });
+  window.dispatchEvent(new CustomEvent('qe-mcp-restored', { detail: path }));
+  return { status: 'restored', snapshotId: id, backupSnapshotId: backup.id };
 }

@@ -26,13 +26,21 @@ test('MCP panel and bridge: opt-in, help parity, dirty buffers and revocation', 
     }
   };
   const bridge = await import('../src/mcp/bridge.ts');
-  bridge.setupMcp(()=>['G:/test'],()=>dirty);
-  assert.equal(bridge.mcpRoot(),'');
-  await bridge.setMcp('G:/test');
+  let roots=[];
+  bridge.setupMcp(()=>roots,()=>dirty);
+  stored=JSON.stringify({root:'G:/old',token:'old'});
+  await assert.rejects(bridge.restoreMcp(),/全局/);
+  assert.equal(stored,undefined);
+  assert.equal(bridge.mcpRunning(),false);
+  await bridge.setMcp(true);
+  assert.equal('root' in JSON.parse(stored),false);
   await bridge.copyMcpAddress();
   assert.match(copied,/^localhost\/[a-f0-9]{64}$/);
   await bridge.restoreMcp();
   assert.equal(starts[0],starts[1]);
+  roots=['G:/other','G:/more'];
+  await bridge.copyMcpAddress();
+  assert.equal(starts.length,2);
   const send = (params, method='tools/call') => new Promise(resolve => {
     respond = resolve; handler({payload:{client:'session',id:'a',method,params}});
   });
@@ -42,12 +50,12 @@ test('MCP panel and bridge: opt-in, help parity, dirty buffers and revocation', 
     assert.equal(resource.contents[0].text,tool.content[0].text);
     assert.match(tool.content[0].text,/revision/);
   }
-  const list = {name:'qe_snapshot',arguments:{path:'a.md',action:'list'}};
+  const list = {name:'qe_snapshot',arguments:{path:'G:/test/a.md',action:'list'}};
   assert.match((await send(list)).content[0].text,/未保存/);
   assert.equal(reads,0);
   dirty=false;
   assert.equal((await send({...list,name:'create_document'})).isError,true);
-  await bridge.setMcp('');
+  await bridge.setMcp(false);
   assert.equal(stored,undefined);
   await assert.rejects(bridge.copyMcpAddress());
   assert.match((await send(list)).content[0].text,/失效/);

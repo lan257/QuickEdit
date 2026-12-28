@@ -2,11 +2,35 @@
   "version": 2,
   "target": {
     "name": "QuickEdit_Config_Help.md",
-    "size": 15996,
-    "modifiedTime": 1798423281431
+    "size": 16588,
+    "modifiedTime": 1798427425789
   },
-  "updatedAt": "2026-12-28T02:01:21.432Z",
+  "updatedAt": "2026-12-28T03:10:35.586Z",
   "annotations": [
+    {
+      "id": "1a0895e7-1ca3-4c23-b813-c2a45cccfb05",
+      "scope": "general",
+      "status": "resolved",
+      "tags": [
+        "MCP"
+      ],
+      "source": "agent",
+      "text": "[Agent: Codex, 2026-12-28] 补充安装版开机运行、关窗常驻、完全退出及系统条件。",
+      "createdAt": "2026-12-28T03:10:35.586Z",
+      "updatedAt": "2026-12-28T03:10:35.586Z"
+    },
+    {
+      "id": "38af4685-22c3-4e27-93b8-e173b0a1fc38",
+      "scope": "general",
+      "status": "resolved",
+      "tags": [
+        "3.3.7"
+      ],
+      "source": "agent",
+      "text": "[Agent: Codex, 2026-12-28] 按全局开关要求更新本机跨目录访问和无弹窗恢复说明。",
+      "createdAt": "2026-12-28T02:36:47.436Z",
+      "updatedAt": "2026-12-28T02:36:47.436Z"
+    },
     {
       "id": "4ee86894-2e09-4150-9df0-93a618e94e33",
       "scope": "general",

@@ -22,6 +22,18 @@
 !macroend
 
 !macro NSIS_HOOK_POSTUNINSTALL
+  ${If} $UpdateMode <> 1
+    Delete "$LOCALAPPDATA\com.quickedit.desktop\mcp-resident.enabled"
+    ; Pass the installation path as data, never as PowerShell source.
+    System::Call 'kernel32::SetEnvironmentVariableW(w "QE_UNINSTALL_IMAGE", w "$INSTDIR\${MAINBINARYNAME}.exe") i.r0'
+    ${If} $0 <> 0
+      nsExec::ExecToLog /TIMEOUT=15000 `"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -Command "$$ErrorActionPreference='Stop'; $$s=New-Object -ComObject Schedule.Service; $$s.Connect(); $$f=$$s.GetFolder('\'); $$n='QuickEdit.MCP.'+[Security.Principal.WindowsIdentity]::GetCurrent().User.Value; try { $$t=$$f.GetTask($$n) } catch { if ($$_.Exception.GetBaseException().HResult -eq -2147024894) { exit 0 }; throw }; $$a=$$t.Definition.Actions.Item(1); if ($$a.Path -eq $$env:QE_UNINSTALL_IMAGE -and $$a.Arguments -eq '--mcp-boot') { $$f.DeleteTask($$n,0) }"`
+      Pop $0
+      ${If} $0 != 0
+        DetailPrint "QuickEdit MCP task cleanup failed. Check Windows Task Scheduler."
+      ${EndIf}
+    ${EndIf}
+  ${EndIf}
   Delete "$SMPROGRAMS\QuickEdit 新手教程.lnk"
   DeleteRegKey HKCU "Software\Classes\*\shell\QuickEdit"
   DeleteRegKey HKCU "Software\Classes\Directory\shell\QuickEdit"

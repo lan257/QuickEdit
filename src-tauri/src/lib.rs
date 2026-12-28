@@ -1,6 +1,11 @@
 mod commands;
 mod error;
 mod mcp;
+mod background;
+#[cfg(all(windows, not(feature = "portable")))]
+mod startup;
+#[cfg(all(windows, not(feature = "portable")))]
+mod handoff;
 mod models;
 mod services;
 pub mod windows;
@@ -9,9 +14,33 @@ use models::terminal::TerminalState;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    let boot = background::boot_requested();
+    if boot && !background::enabled() { return; }
+    #[cfg(all(windows, not(feature = "portable")))]
+    if let Err(error) = handoff::prepare(boot) {
+        eprintln!("{error}");
+        return;
+    }
     commands::files::collect_launch_paths();
     let context = tauri::generate_context!();
     let builder = tauri::Builder::default();
+    #[cfg(all(windows, not(feature = "portable")))]
+    let (builder, context) = if boot {
+        let mut context = context;
+        let window = &mut context.config_mut().app.windows[0];
+        window.visible = false;
+        window.focus = false;
+        window.create = false;
+        let hidden = window.clone();
+        let builder = builder.setup(move |app| {
+            tauri::WebviewWindowBuilder::from_config(app, &hidden)?
+                .initialization_script("window.__QE_MCP_BOOT__ = true;")
+                .build()?;
+            handoff::watch(app.handle().clone());
+            Ok(())
+        });
+        (builder, context)
+    } else { (builder, context) };
     #[cfg(feature = "portable")]
     let (builder, context) = {
         let mut context = context;
@@ -34,6 +63,7 @@ pub fn run() {
     };
     builder
         .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
+            if background::boot_requested() || args.get(1).is_some_and(|arg| arg == "--mcp-boot") { return; }
             let paths: Vec<String> = args.into_iter().skip(1).filter(|item| !item.is_empty()).collect();
             use tauri::Emitter;
             let _ = app.emit("open-paths", paths);
@@ -50,6 +80,9 @@ pub fn run() {
         .manage(TerminalState::default())
         .manage(commands::search::SearchState::default())
         .invoke_handler(tauri::generate_handler![
+            background::background_status,
+            background::background_set,
+            background::boot_failed,
             mcp::mcp_start,
             mcp::mcp_stop,
             mcp::mcp_validate,

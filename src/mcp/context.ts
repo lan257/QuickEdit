@@ -2,8 +2,6 @@ export interface Context {
   path: string;
   text: string;
   revision: string;
-  client: string;
-  history: boolean;
   check(): Promise<void>;
 }
 

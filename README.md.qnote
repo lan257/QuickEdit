@@ -2,11 +2,23 @@
   "version": 2,
   "target": {
     "name": "README.md",
-    "size": 23638,
-    "modifiedTime": 1798423281428
+    "size": 23454,
+    "modifiedTime": 1798425407433
   },
-  "updatedAt": "2026-12-28T02:01:21.429Z",
+  "updatedAt": "2026-12-28T02:36:47.434Z",
   "annotations": [
+    {
+      "id": "afae8317-49ff-4d18-8a0c-5e23baf585b5",
+      "scope": "general",
+      "status": "resolved",
+      "tags": [
+        "3.3.7"
+      ],
+      "source": "agent",
+      "text": "[Agent: Codex, 2026-12-28] 按全局开关要求更新本机跨目录访问和无弹窗恢复说明。",
+      "createdAt": "2026-12-28T02:36:47.434Z",
+      "updatedAt": "2026-12-28T02:36:47.434Z"
+    },
     {
       "id": "ae3bf24c-bf3a-4fb7-8258-da28f704e520",
       "scope": "general",

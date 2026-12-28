@@ -5,22 +5,24 @@ import { revisionOf, type Context } from './context';
 import { guides, guideForUri } from './help';
 
 
-type Session = {root:string; url:string; client:string; history:boolean};
+type Session = {url:string; client:string};
 type Request = {id:string; client:string; method:string; params:Record<string,unknown>};
 let session: Session | undefined;
 let workspaces = ():string[] => [];
 let busy = (_path:string) => false;
 let listener: Promise<unknown> | undefined;
-export const mcpRoot = () => session?.root ?? '';
+export const mcpRunning = () => !!session;
 
 function ensureActive(current:Session) {
-  if (session !== current || !workspaces().includes(current.root)) throw new Error('工作区授权已失效');
+  if (session !== current) throw new Error('连接已失效');
 }
 
 async function prepare(current:Session, id:string, path:string): Promise<Context> {
   const load = async () => {
     ensureActive(current);
-    const full = await invoke<string>('mcp_validate', {client:current.client, id, path});
+    const roots = workspaces();
+    const root = roots.length === 1 ? roots[0] : null;
+    const full = await invoke<string>('mcp_validate', {client:current.client, id, path, root});
     if (busy(full)) throw new Error('文档有未保存的编辑或正在保存');
     const {content} = await invoke<{content:string}>('read_text_file', {path:full});
     const revision = await revisionOf(content);
@@ -29,7 +31,7 @@ async function prepare(current:Session, id:string, path:string): Promise<Context
     return {path:full, text:content, revision};
   };
   const initial = await load();
-  return {...initial, client:current.client, history:current.history, async check() {
+  return {...initial, async check() {
     const latest = await load();
     if (initial.path !== latest.path || initial.revision !== latest.revision) throw new Error('正文已变化，请重新读取');
   }};
@@ -47,13 +49,8 @@ async function dispatch({id,client,method,params}:Request) {
       !input || typeof input !== 'object' || Array.isArray(input)) throw new Error('工具或参数无效');
   const args = input as Record<string,unknown>;
   if (args.action === 'help') return {content:[{type:'text',text:guides[name]}]};
-  if (typeof args.path !== 'string' || !args.path) throw new Error('请提供工作区相对路径 path');
+  if (typeof args.path !== 'string' || !args.path) throw new Error('请提供本机文档路径 path');
   const ctx = await prepare(current,id,args.path);
-  if (name === 'qe_snapshot' && ['read','diff','request_restore'].includes(String(args.action)) && !current.history) {
-    if (!window.confirm(`允许本次 MCP 连接读取工作区历史正文并查看差异？历史可能含未保存的草稿。\n${current.root}`)) throw new Error('未授权访问历史正文');
-    await ctx.check();
-    current.history = ctx.history = true;
-  }
   const result = name === 'qe_snapshot' ? await (await import('./snapshot')).snapshot(args,ctx)
     : await (await import('./annotation')).annotation(args,ctx);
   ensureActive(current);
@@ -77,30 +74,35 @@ function connect() {
 }
 
 const key = 'quickedit.mcp.connection';
-async function start(root:string, token:string) {
-  if (!workspaces().includes(root)) throw new Error('请先打开工作区');
+async function start(token:string) {
   await (listener ??= connect().catch(e => {listener = undefined; throw e;}));
-  const info = await invoke<{url:string;client:string}>('mcp_start',{root,token});
-  session = {...info,root,history:false};
+  const info = await invoke<{url:string;client:string}>('mcp_start',{token});
+  session = info;
 }
 
-export async function setMcp(root:string) {
-  if (!root) {
+export async function setMcp(enabled:boolean) {
+  if (!enabled) {
     if (session) await invoke('mcp_stop');
     session = undefined;
     localStorage.removeItem(key);
     return;
   }
-  if (session?.root === root) return;
+  if (session) return;
   const token = Array.from(crypto.getRandomValues(new Uint8Array(32)), b => b.toString(16).padStart(2,'0')).join('');
-  await start(root, token);
-  try { localStorage.setItem(key,JSON.stringify({root,token})); }
+  await start(token);
+  try { localStorage.setItem(key,JSON.stringify({global:true,token})); }
   catch (error) { await invoke('mcp_stop'); session = undefined; throw error; }
 }
 
 export async function restoreMcp() {
   const saved = JSON.parse(localStorage.getItem(key) ?? 'null');
-  if (saved && workspaces().includes(saved.root)) await start(saved.root,saved.token);
+  if (!saved) return;
+  // A workspace-scoped URL must never silently become a global credential.
+  if (saved.global !== true || 'root' in saved) {
+    localStorage.removeItem(key);
+    throw new Error('MCP 已改为全局开关。请在设置中重新开启并复制新地址。');
+  }
+  await start(saved.token);
 }
 
 export async function copyMcpAddress() {

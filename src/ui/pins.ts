@@ -16,6 +16,7 @@ interface Actions {
   lookup(ref: Shortcut): TreeNode | undefined;
   icon(ref: Shortcut): { className: string; label: string };
   openFile(path: string): void;
+  documentActions(ref: Shortcut): MenuItem[];
   readFolder(path: string): Promise<TreeNode[]>;
   copy(path: string): void;
   reveal(path: string): void;
@@ -213,7 +214,8 @@ export class SidebarCollections {
         { label: isDir ? branch ? "折叠" : "展开" : "打开", action: activate },
         ...this.menu(ref),
         ...(isDir ? [{ label: "重新加载", action: () => void this.expand(branchKey, path) }] : []),
-        { label: "复制路径", action: () => this.actions.copy(path) },
+        ...this.actions.documentActions(ref),
+        { label: isDir ? "复制文件夹路径" : "复制文件路径", action: () => this.actions.copy(path) },
         { label: "在资源管理器中打开", action: () => this.actions.reveal(path) },
       ], e.clientX, e.clientY);
     };

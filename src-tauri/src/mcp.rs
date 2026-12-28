@@ -15,14 +15,18 @@ use tauri::{AppHandle, Emitter};
 
 const VERSIONS: &[&str] = &["2025-11-25", "2025-06-18", "2025-03-26"];
 const HELP: [&str; 2] = ["quickedit://help/snapshot", "quickedit://help/annotation"];
-const DENIED: &str = "目标不存在、位于授权目录外或属于受保护文件。";
+const DENIED: &str = "请指定有效的本机文档路径，不能使用设备、网络路径或应用内部文件。";
 struct Session {
+    draining: bool,
     client: String,
-    root: PathBuf,
     pending: HashMap<String, mpsc::Sender<Value>>,
     _stop: mpsc::Sender<()>,
 }
 static SESSION: Mutex<Option<Session>> = Mutex::new(None);
+#[cfg(all(windows, not(feature = "portable")))]
+pub fn running() -> bool {
+    SESSION.lock().unwrap().as_ref().is_some_and(|s| !s.draining)
+}
 struct Server {
     host: String,
     token: String,
@@ -36,14 +40,9 @@ fn random_id() -> Result<String, String> {
 }
 
 #[tauri::command]
-pub fn mcp_start(app: AppHandle, root: String, token: String) -> Result<Value, String> {
-    if token.len()!=64 || !token.bytes().all(|c| c.is_ascii_hexdigit()) { return Err("连接地址无效".into()); }
-    if !Path::new(&root).is_absolute() {
-        return Err(DENIED.into());
-    }
-    let root = dunce::canonicalize(root).map_err(|_| DENIED)?;
-    if !root.is_dir() {
-        return Err(DENIED.into());
+pub fn mcp_start(app: AppHandle, token: String) -> Result<Value, String> {
+    if token.len() != 64 || !token.bytes().all(|c| c.is_ascii_hexdigit()) {
+        return Err("连接地址无效".into());
     }
     let listener =
         TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, 37865)).map_err(|e| format!("MCP 端口 37865 不可用，请检查其他实例。{e}"))?;
@@ -86,8 +85,8 @@ pub fn mcp_start(app: AppHandle, root: String, token: String) -> Result<Value, S
         }
     }).map_err(|e|e.to_string())?;
     *session = Some(Session {
+        draining: false,
         client,
-        root,
         pending: HashMap::new(),
         _stop: stop,
     });
@@ -96,6 +95,24 @@ pub fn mcp_start(app: AppHandle, root: String, token: String) -> Result<Value, S
 #[tauri::command]
 pub fn mcp_stop() {
     *SESSION.lock().unwrap() = None;
+}
+
+#[cfg(all(windows, not(feature = "portable")))]
+pub fn drain() {
+    loop {
+        {
+            let mut guard = SESSION.lock().unwrap();
+            let Some(session) = guard.as_mut() else { return };
+            session.draining = true;
+            if session.pending.is_empty() {
+                *guard = None;
+                break;
+            }
+        }
+        thread::sleep(Duration::from_millis(25));
+    }
+    // Let the listener close and the final response reach the client.
+    thread::sleep(Duration::from_millis(100));
 }
 #[tauri::command]
 pub fn mcp_reply(id: String, result: Value) -> Result<(), String> {
@@ -121,22 +138,59 @@ fn plain_entry(path: &Path) -> bool {
     }
     !meta.is_symlink()
 }
-fn safe_path(root: &Path, path: &str) -> Result<PathBuf, String> {
-    let mut file = root.to_owned();
-    for part in path.split(['/', '\\']) {
-        if part.is_empty()
-            || part.starts_with('.')
-            || part.ends_with([' ', '.'])
-            || part.contains([':', '\0', '*', '?', '~'])
-            || matches!(
-                part.to_ascii_lowercase().as_str(),
-                "quickeditdata" | "webview2" | "node_modules"
-            )
-        {
+
+#[cfg(windows)]
+fn is_local_drive(letter: u8) -> bool {
+    #[link(name = "kernel32")]
+    unsafe extern "system" {
+        fn GetDriveTypeW(root: *const u16) -> u32;
+    }
+    let root = [letter as u16, b':' as u16, b'\\' as u16, 0];
+    // SAFETY: root holds a NUL-terminated UTF-16 drive path for the entire call.
+    matches!(unsafe { GetDriveTypeW(root.as_ptr()) }, 2 | 3 | 5 | 6)
+}
+
+fn valid_part(part: &str) -> bool {
+    let stem = part.split('.').next().unwrap_or("").trim_end().to_ascii_uppercase();
+    !part.ends_with([' ', '.'])
+        && !part.contains([':', '\0', '*', '?'])
+        && !matches!(stem.as_str(), "NUL" | "CON" | "AUX" | "PRN" | "CONIN$" | "CONOUT$")
+        && !["COM", "LPT"].iter().any(|prefix| {
+            stem.strip_prefix(*prefix).is_some_and(|n| {
+                n.chars().count() == 1 && "0123456789¹²³".contains(n)
+            })
+        })
+}
+
+// A workspace only resolves relative names. Never consult the process cwd.
+fn safe_path(root: Option<&Path>, path: &str) -> Result<PathBuf, String> {
+    use std::path::Component;
+    let input = Path::new(path);
+    if path.is_empty() || path.ends_with(['/', '\\']) {
+        return Err(DENIED.into());
+    }
+    let target = if input.is_absolute() {
+        input.to_owned()
+    } else {
+        if input.has_root() || matches!(input.components().next(), Some(Component::Prefix(_))) {
             return Err(DENIED.into());
         }
+        root.ok_or("无法确定相对路径，请提供本机绝对路径。")?.join(input)
+    };
+    if !target.is_absolute() {
+        return Err(DENIED.into());
+    }
+    let mut file = PathBuf::new();
+    for part in target.components() {
+        match part {
+            #[cfg(windows)]
+            Component::Prefix(p) if matches!(p.kind(), std::path::Prefix::Disk(d) if is_local_drive(d)) => {}
+            Component::RootDir => {}
+            Component::Normal(name) if name.to_str().is_some_and(valid_part) => {}
+            _ => return Err(DENIED.into()),
+        }
         file.push(part);
-        if !plain_entry(&file) {
+        if matches!(part, Component::Normal(_)) && !plain_entry(&file) {
             return Err(DENIED.into());
         }
     }
@@ -146,16 +200,7 @@ fn safe_path(root: &Path, path: &str) -> Result<PathBuf, String> {
         .and_then(|s| s.to_str())
         .ok_or(DENIED)?
         .to_ascii_lowercase();
-    if !file.starts_with(root)
-        || !file.is_file()
-        || name.ends_with(".qnote")
-        || [
-            crate::models::config::CONFIG_FILE,
-            crate::models::config::WORKSPACE_FILE,
-        ]
-        .iter()
-        .any(|s| name.eq_ignore_ascii_case(s))
-    {
+    if !file.is_file() || name.ends_with(".qnote") {
         return Err(DENIED.into());
     }
     Ok(file)
@@ -166,16 +211,15 @@ pub fn mcp_validate(
     client: String,
     id: String,
     path: String,
+    root: Option<String>,
 ) -> Result<String, String> {
-    let root = SESSION
+    SESSION
         .lock()
         .unwrap()
         .as_ref()
         .filter(|s| s.client == client && s.pending.contains_key(&id))
-        .ok_or("会话已撤销。")?
-        .root
-        .clone();
-    let file = safe_path(&root, &path)?;
+        .ok_or("会话已撤销。")?;
+    let file = safe_path(root.as_deref().map(Path::new), &path)?;
     let data = dunce::canonicalize(crate::services::storage::data_root(&app).map_err(|_| DENIED)?)
         .map_err(|_| DENIED)?;
     let side =
@@ -290,8 +334,8 @@ fn tools() -> Value {
         json!({"name":name,"description":desc,"inputSchema":{"type":"object","required":["action"],"properties":props,"additionalProperties":false}})
     };
     json!({"tools":[
-        make("qe_snapshot","QuickEdit 快照。path 相对工作区，action=help 查用法。", &["list","create","read","diff","request_restore","help"], &["name","snapshotId","otherSnapshotId","revision"]),
-        make("qe_annotation","QuickEdit 批注。path 相对工作区，action=help 查用法。", &["list","get","add","update","resolve","help"], &["annotationId","revision","annotationRevision","quote","prefix","suffix","text","status"])
+        make("qe_snapshot","QuickEdit 快照。path 推荐本机绝对路径，action=help 查用法。", &["list","create","read","diff","request_restore","help"], &["name","snapshotId","otherSnapshotId","revision"]),
+        make("qe_annotation","QuickEdit 批注。path 推荐本机绝对路径，action=help 查用法。", &["list","get","add","update","resolve","help"], &["annotationId","revision","annotationRevision","quote","prefix","suffix","text","status"])
     ]})
 }
 fn dispatch(server: &Server, body: Vec<u8>) -> (u16, Option<Value>) {
@@ -387,7 +431,7 @@ fn forward(server: &Server, method: &str, params: &Value) -> Result<Value, &'sta
         let mut guard = SESSION.lock().unwrap();
         let session = guard
             .as_mut()
-            .filter(|s| s.client == server.client)
+            .filter(|s| !s.draining && s.client == server.client)
             .ok_or("会话已撤销。")?;
         session.pending.insert(id.clone(), tx);
     }
@@ -431,27 +475,51 @@ mod tests {
     }
 
     #[test]
-    fn rejects_traversal_and_internal_files() {
+    fn resolves_local_documents_across_folders_without_workspace() {
+        let base = std::env::temp_dir().join(random_id().unwrap());
+        fs::create_dir(&base).unwrap();
+        let base = dunce::canonicalize(base).unwrap();
+        for folder in ["甲", "乙"] {
+            let dir = base.join(folder);
+            fs::create_dir(&dir).unwrap();
+            let doc = dir.join("config.json");
+            fs::write(&doc, folder).unwrap();
+            let path = doc.to_str().unwrap();
+            assert_eq!(safe_path(None, path).unwrap(), doc);
+            assert_eq!(safe_path(Some(&base.join("甲")), path).unwrap(), doc);
+            assert_eq!(safe_path(Some(&dir), "config.json").unwrap(), doc);
+            fs::remove_file(doc).unwrap();
+            fs::remove_dir(dir).unwrap();
+        }
+        assert!(safe_path(None, "config.json").unwrap_err().contains("绝对路径"));
+        fs::remove_dir(base).unwrap();
+    }
+
+    #[test]
+    fn rejects_unsafe_document_names() {
         let root = std::env::temp_dir().join(random_id().unwrap());
         fs::create_dir(&root).unwrap();
         let root = dunce::canonicalize(root).unwrap();
-        for name in ["ok.md", "ok.md.qnote", "workspace.json", "config.json"] {
+        for name in ["ok.md", "ok.md.qnote"] {
             fs::write(root.join(name), "test").unwrap();
         }
-        assert_eq!(safe_path(&root, "ok.md").unwrap(), root.join("ok.md"));
+        assert_eq!(safe_path(Some(&root), "ok.md").unwrap(), root.join("ok.md"));
         for name in [
             "../ok.md",
-            "C:\\ok.md",
+            r"\\server\share\ok.md",
+            r"\\.\NUL",
+            r"\\?\C:\ok.md",
+            r"C:ok.md",
             "ok.md:hidden",
             "ok.md.qnote",
-            "workspace.json",
-            "config.json",
-            ".git/HEAD",
             "ok.md.",
         ] {
-            assert!(safe_path(&root, name).is_err(), "{name}");
+            assert!(safe_path(Some(&root), name).is_err(), "{name}");
         }
-        for name in ["ok.md", "ok.md.qnote", "workspace.json", "config.json"] {
+        for name in ["CON", "com1.txt", "LPT¹", "nul .md", "a:stream"] {
+            assert!(!valid_part(name));
+        }
+        for name in ["ok.md", "ok.md.qnote"] {
             fs::remove_file(root.join(name)).unwrap();
         }
         fs::remove_dir(root).unwrap();

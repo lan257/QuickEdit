@@ -7,8 +7,6 @@ import { revisionOf, type Context } from './context.ts';
 
 type Args = Record<string, unknown>;
 type Loaded = AnnotationState & { original: { path: string; raw: string | null } };
-// A display signature alone cannot confer ownership. Forget ownership on session loss.
-const owners = new Map<string, { client: string; fingerprint: string }>();
 
 function field(value: unknown, name: string, limit = 4000) {
   if (typeof value !== 'string' || !value.trim() || value.length > limit) throw new Error(`请提供有效的 ${name}（最多 ${limit} 字符）。`);
@@ -59,12 +57,6 @@ function samePath(a: string, b: string) {
   return key(a) === key(b);
 }
 
-function fingerprint(entry: AnnotationEntry) {
-  const { anchor, locator } = entry;
-  const range = locator && 'start' in locator ? [locator.start, locator.end] : null;
-  return revisionOf(JSON.stringify([entry.createdAt, entry.text, entry.source, entry.scope, anchor?.quote, anchor?.prefix, anchor?.suffix, range]));
-}
-
 export async function annotation(args: Args, ctx: Context) {
   const { action } = args;
   const state = await load(ctx);
@@ -107,19 +99,15 @@ export async function annotation(args: Args, ctx: Context) {
   }
   if (args.revision !== ctx.revision || args.annotationRevision !== annotationRevision) throw new Error('正文或批注版本已变化，请重新读取。');
   if (position.resolution !== 'resolved') throw new Error('批注定位失效，请在 QuickEdit 中重新定位。');
-  const key = JSON.stringify([state.path, entry.id]);
-  const owner = owners.get(key);
-  const own = !!ctx.client && entry.source === 'agent' && owner?.client === ctx.client && owner.fingerprint === await fingerprint(entry);
   if (action === 'add') {
     entries.push(entry);
   } else if (action === 'update') {
-    if (!own) throw new Error('仅允许修改本次连接创建的批注。');
+    if (entry.source !== 'agent' || !/^\[Agent: [^\]\r\n]+, \d{4}-\d{2}-\d{2}\] /.test(entry.text)) {
+      throw new Error('仅允许更新来源明确且已署名的 Agent 批注，用户意见保留原文。');
+    }
     entry.text = signature(args.text, now);
   } else {
     if (entry.status === 'resolved') return { ...versions, annotationId: entry.id, status: 'resolved' };
-    if (!own && !window.confirm(`QuickEdit MCP 请求将以下批注标为已解决。\n文件：${ctx.path}\n批注：${entry.text}\n\n确认标记已解决？`)) {
-      return { ...versions, annotationId: entry.id, cancelled: true };
-    }
     entry.status = 'resolved';
   }
   entry.updatedAt = now;
@@ -127,7 +115,6 @@ export async function annotation(args: Args, ctx: Context) {
   const active = () => samePath(annotationPath(), state.path);
   if (active() && hasUnsavedSchemaChanges()) throw new Error('批注有未保存修改，请稍后重试。');
   await invoke('save_annotations', { targetPath: ctx.path, document, expected: state.original });
-  if (action === 'add' || own) owners.set(key, { client: ctx.client, fingerprint: await fingerprint(entry) });
   const result = { revision: ctx.revision, annotationId: entry.id, status: entry.status ?? 'open', saved: true };
   try {
     if (active() && !hasUnsavedSchemaChanges()) await loadAnnotations(ctx.path, ctx.text);

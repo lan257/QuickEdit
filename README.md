@@ -4,27 +4,27 @@ QuickEdit 是 Windows 上的本地文档工作区。可以从一组文件里找�
 
 <p align="center">
   <a href="https://github.com/lan257/QuickEdit/releases">
-    <img src="https://img.shields.io/badge/QuickEdit-v3.3.6-5b6cf9" alt="QuickEdit v3.3.6" />
+    <img src="https://img.shields.io/badge/QuickEdit-v3.3.7-5b6cf9" alt="QuickEdit v3.3.7" />
   </a>
   <img src="https://img.shields.io/badge/Windows-x64-0078d4" alt="Windows x64" />
   <img src="https://img.shields.io/badge/license-private-lightgrey" alt="Private project" />
 </p>
 
-## 3.3.6 新功能
+## 3.3.7 新功能
 
-在 **设置 → 常用** 开启 MCP，按 F1 查看「连接 MCP」并复制本机地址。使用 Streamable HTTP 访问 `qe_snapshot` 和 `qe_annotation`，传入 `action=help` 按需读取说明。仅向可信客户端提供地址，关闭并保存后旧地址失效。
+在 **设置 → 常用** 开启 MCP，按 F1 查看「连接 MCP」并复制本机地址。使用 Streamable HTTP 访问 `qe_snapshot` 和 `qe_annotation`，传入 `action=help` 按需读取说明。开关全局生效。持有地址的本机程序可跨目录操作当前系统用户能访问的文档，读取历史正文、恢复快照和解决批注无需再次确认。恢复会先保存保护快照。仅向可信客户端提供地址。关闭并保存后旧地址失效。
 
 置顶列表及高度随重启保留。拖动置顶区下边界可调高，双击恢复默认，内容过多时可独立滚动。
 
-## 3.3.6 选择安装版
+## 3.3.7 选择安装版
 
 两个安装包共用程序、设置和升级路径，任选一个即可。Windows x64 需要 Microsoft Edge WebView2 Runtime。
 
 | 下载 | 适用场景 |
 | --- | --- |
-| `QuickEdit-3.3.6-x64-setup.exe` | 只安装主程序。 |
-| `QuickEdit-3.3.6-x64-guide-setup.exe` | 从开始菜单打开 **QuickEdit 新手教程**。在当前用户的“文档”目录下的 `QuickEdit\新手教程` 练习 TXT、HTML、JSON、CSV 和 Markdown。安装会跳过同名文件，卸载后保留练习稿。 |
-| `QuickEdit-3.3.6-x64-portable.exe` | 放在个人可写目录中直接运行。可另行解压教程包，打开整个“新手教程”文件夹，先读 `00-从这里开始.txt`。 |
+| `QuickEdit-3.3.7-x64-setup.exe` | 只安装主程序。 |
+| `QuickEdit-3.3.7-x64-guide-setup.exe` | 从开始菜单打开 **QuickEdit 新手教程**。在当前用户的“文档”目录下的 `QuickEdit\新手教程` 练习 TXT、HTML、JSON、CSV 和 Markdown。安装会跳过同名文件，卸载后保留练习稿。 |
+| `QuickEdit-3.3.7-x64-portable.exe` | 放在个人可写目录中直接运行。可另行解压教程包，打开整个“新手教程”文件夹，先读 `00-从这里开始.txt`。 |
 
 **浏览工作区**　按 `Ctrl+P` 全局搜索。点工作区旁的 **＋** 新建或打开文档，用漏斗筛选已加载的文件。点 **…** 在侧栏右边连续调整文件排序和置顶区显示，左侧列表即时更新。按 `Esc`、点菜单外或再点 **…** 关闭。点标题栏左侧的按钮收起侧栏，点文件名复制完整路径。
 
@@ -34,7 +34,7 @@ QuickEdit 是 Windows 上的本地文档工作区。可以从一组文件里找�
 
 **两个窗格独立选模式**　打开两份可编辑文本，点标签栏右侧的 **双文档**。在每侧标题旁单独点 **编辑** 或 **预览**。可以并排查看网页和 Markdown 的排版，也能对照只读的 JSON 修改通知。按 `Ctrl+S` 保存当前一侧。同一份 Markdown 或 HTML 按 `Ctrl+\` 实时分屏，点 **互换** 调换源码和预览的位置。
 
-**对照同一份文件的多个版本**　点 **版本 → 保存快照** 留下当前稿，未保存的文字也会记录。再次打开 **版本**，左侧选初稿，右侧选当前稿或另一份快照，点 **对比所选版本**。对比只读，不需要安装 Git。每个完整路径最多 20 份、共 8 MiB，单份最多 2 MiB、12 万行。达到上限需手动删除旧稿。手动保存、MCP 创建和确认恢复前的保护快照均写入本机 WebView2 的 IndexedDB，路径和全文以明文存储。移动文件后快照仍归原路径，清除应用数据会丢失快照，重要内容请另行备份。
+**对照同一份文件的多个版本**　点 **版本 → 保存快照** 留下当前稿，未保存的文字也会记录。再次打开 **版本**，左侧选初稿，右侧选当前稿或另一份快照，点 **对比所选版本**。对比只读，不需要安装 Git。每个完整路径最多 20 份、共 8 MiB，单份最多 2 MiB、12 万行。达到上限需手动删除旧稿。手动保存、MCP 创建和恢复前的保护快照均写入本机 WebView2 的 IndexedDB，路径和全文以明文存储。移动文件后快照仍归原路径，清除应用数据会丢失快照，重要内容请另行备份。
 
 **终端**　默认提供系统自带的 Windows PowerShell 和 cmd。升级时保留自建、修改过、隐藏或已设为默认的启动项。需要 PowerShell 7、Python 等程序时在 **启动项** 中添加。
 
@@ -370,7 +370,7 @@ QuickEdit/
 
 ## 版本与验证
 
-`package.json`、`src-tauri/tauri.conf.json`、`src-tauri/Cargo.toml` 和 `src-tauri/Cargo.lock` 中的应用版本均为 `3.3.6`。
+`package.json`、`src-tauri/tauri.conf.json`、`src-tauri/Cargo.toml` 和 `src-tauri/Cargo.lock` 中的应用版本均为 `3.3.7`。
 
 推荐在提交前执行：
 
