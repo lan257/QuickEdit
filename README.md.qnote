@@ -2,11 +2,23 @@
   "version": 2,
   "target": {
     "name": "README.md",
-    "size": 23173,
-    "modifiedTime": 1798339136649
+    "size": 23638,
+    "modifiedTime": 1798423281428
   },
-  "updatedAt": "2026-12-27T02:39:09.582Z",
+  "updatedAt": "2026-12-28T02:01:21.429Z",
   "annotations": [
+    {
+      "id": "ae3bf24c-bf3a-4fb7-8258-da28f704e520",
+      "scope": "general",
+      "status": "resolved",
+      "tags": [
+        "3.3.6"
+      ],
+      "source": "agent",
+      "text": "[Agent: Codex, 2026-12-28] 同步 MCP 快照保存范围和置顶区高度操作。",
+      "createdAt": "2026-12-28T02:01:21.429Z",
+      "updatedAt": "2026-12-28T02:01:21.429Z"
+    },
     {
       "id": "9e98ade5-0d07-4ae5-b6ad-87408593e900",
       "scope": "general",

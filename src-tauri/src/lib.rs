@@ -1,5 +1,6 @@
 mod commands;
 mod error;
+mod mcp;
 mod models;
 mod services;
 pub mod windows;
@@ -49,6 +50,10 @@ pub fn run() {
         .manage(TerminalState::default())
         .manage(commands::search::SearchState::default())
         .invoke_handler(tauri::generate_handler![
+            mcp::mcp_start,
+            mcp::mcp_stop,
+            mcp::mcp_validate,
+            mcp::mcp_reply,
             commands::files::take_launch_paths,
             commands::assets::paste_markdown_image,
             commands::terminal::launch_terminal,
@@ -64,6 +69,8 @@ pub fn run() {
             commands::config::save_config,
             commands::workspace::load_workspace,
             commands::workspace::save_workspace,
+            commands::workspace::load_pins,
+            commands::workspace::save_pins,
             commands::search::workspace_search,
             commands::search::cancel_workspace_search,
             commands::files::get_documents_directory,

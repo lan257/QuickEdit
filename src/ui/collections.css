@@ -2,16 +2,23 @@
 #collections {
   flex: none;
   min-width: 0;
-  max-height: 34%;
+  max-height: min(34%, max(0px, 100% - 56px));
   padding: 0 8px 6px;
   overflow-x: hidden;
   overflow-y: auto;
   scrollbar-width: thin;
   scrollbar-color: var(--scroll-thumb) transparent;
   overscroll-behavior: contain;
-  border-bottom: 1px solid var(--line);
   user-select: none;
 }
+#collections.custom-pin-height { max-height: max(0px, 100% - 56px); }
+#collections.hidden + .pin-resizer { display: none; }
+.pin-resizer {
+  flex: none; height: 7px; cursor: ns-resize; touch-action: none;
+  display: grid; align-items: center; outline: none;
+}
+.pin-resizer::before { content: ''; background: var(--line); height: 1px; }
+.pin-resizer:is(:hover, :focus-visible, .dragging)::before { background: var(--accent); height: 2px; }
 #collections::-webkit-scrollbar-button, #tree::-webkit-scrollbar-button { display: none; width: 0; height: 0; }
 .collection-section { min-width: 0; }
 #collections > .collection-section + .collection-section { margin-top: 4px; }

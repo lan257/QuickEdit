@@ -7,6 +7,8 @@ export const palette = Object.keys(colors) as ColorKey[];
 const pinKeys = { file: "quickedit.pinned-files", workspace: "quickedit.pinned-workspaces" };
 const groupKey = "quickedit.color-groups";
 const preferencesKey = "quickedit.collection-settings";
+const heightKey = "quickedit.collection-height";
+export type PinState = { file: Shortcut[]; workspace: Shortcut[]; height: number | null };
 const allGroups: Group[] = ["workspace", "file", ...palette];
 
 function read(key: string) {
@@ -29,7 +31,12 @@ export class CollectionStore {
   readonly order: ColorKey[];
   byColor: boolean;
 
-  constructor() {
+  height: number | null;
+  private readonly onChange?: (pins: PinState) => void;
+  constructor(native?: PinState | null, onChange?: (pins: PinState) => void) {
+    this.onChange = onChange;
+    const height = native ? native.height : read(heightKey);
+    this.height = Number.isSafeInteger(height) && height > 0 ? height : null;
     const marked = read(groupKey);
     const preferences = read(preferencesKey);
     this.byColor = preferences?.byColor === true;
@@ -39,7 +46,7 @@ export class CollectionStore {
       const items = new Map<string, Shortcut>();
       this.groups.set(group, items);
       const pinned = group === "file" || group === "workspace";
-      const entries = pinned ? read(pinKeys[group]) : marked?.[group];
+      const entries = pinned ? (native ? native[group] : read(pinKeys[group])) : marked?.[group];
       if (!Array.isArray(entries)) continue;
       for (const entry of entries) {
         // 旧版本的置顶列表只存路径。普通目录需要额外保留 folder 类型。
@@ -66,9 +73,20 @@ export class CollectionStore {
     return this.groups.get(ref.kind === "file" ? "file" : "workspace")!.has(pathKey(ref.path));
   }
 
+  snapshot(): PinState {
+    return { file: this.entries('file'), workspace: this.entries('workspace'), height: this.height };
+  }
+
+  setHeight(height: number | null): void {
+    this.height = height;
+    save(heightKey, height);
+    this.onChange?.(this.snapshot());
+  }
+
   private persist(group?: Group): void {
     if (group === "file" || group === "workspace") {
       save(pinKeys[group], this.entries(group).map(ref => ref.kind === "folder" ? ref : ref.path));
+      this.onChange?.(this.snapshot());
     } else save(groupKey, Object.fromEntries(palette.map(color => [color, this.entries(color)])));
   }
 

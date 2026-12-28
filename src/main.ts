@@ -17,6 +17,7 @@ import { createOutline } from './features/markdown/outline';
 import { pasteMarkdown, previewMenu, replaceSelection } from './features/markdown/clipboard';
 import "@xterm/xterm/css/xterm.css";
 import { invoke } from "@tauri-apps/api/core";
+import { setupMcp, mcpRoot, setMcp, restoreMcp } from './mcp/bridge';
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { listen } from "@tauri-apps/api/event";
 import { writeText } from "@tauri-apps/plugin-clipboard-manager";
@@ -2476,7 +2477,16 @@ function closeNamePrompt(): void {
   nameOverlayElement.classList.add("hidden");
 }
 
+let proposedRoot = '';
+const mcpEnabled = byId('mcpEnabled') as HTMLInputElement;
 function openSettings(): void {
+  const folders = roots.filter(root => root.kind === 'workspace');
+  const current = activeNode;
+  proposedRoot = mcpRoot() || (current && folders.filter(root => root === current || workspaceRootFor(current,root))
+    .sort((a,b) => b.path.length-a.path.length)[0]?.path) || (folders.length === 1 ? folders[0].path : '');
+  mcpEnabled.checked = !!mcpRoot();
+  mcpEnabled.disabled = !proposedRoot;
+  byId('mcpHint').textContent = proposedRoot ? `仅本机 · ${proposedRoot} · F1 查看连接方法` : '请先打开工作区中的文件 · F1 查看连接方法';
   textExtensionsInput.value = config.handlers.text.extensions.join(", ");
   maxTextSizeInput.value = String(Math.max(1, config.editor.maxTextFileSizeMb));
   confirmCloseInput.checked = config.editor.confirmBeforeCloseUnsaved;
@@ -2492,6 +2502,7 @@ function openSettings(): void {
 }
 
 function restoreSettingsDefaults(): void {
+  mcpEnabled.checked = false;
   textExtensionsInput.value = fallbackConfig.handlers.text.extensions.join(", ");
   maxTextSizeInput.value = String(fallbackConfig.editor.maxTextFileSizeMb);
   confirmCloseInput.checked = fallbackConfig.editor.confirmBeforeCloseUnsaved;
@@ -2632,6 +2643,7 @@ async function saveSettings(): Promise<void> {
       updateAnnotationBubble();
       refreshFindForDocumentChange();
     }
+    await setMcp(mcpEnabled.checked ? proposedRoot : '');
     terminalFeature.setProfiles(entries(config.runners));
     closeSettings();
     updateHeader();
@@ -3205,9 +3217,10 @@ function bindEvents(): void {
   }, true);
   if (hasTauriRuntime()) {
     const appWindow = getCurrentWindow();
-    void appWindow.onCloseRequested(event => {
+    void appWindow.onCloseRequested(async event => {
       const dirty = tabs.items.filter(tab => tab.node.dirty).length;
       if (saving || (dirty && config.editor.confirmBeforeCloseUnsaved && !window.confirm(`有 ${dirty} 个文件未保存，放弃修改并退出？`))) event.preventDefault();
+      else await collections.flushPins();
     });
     winMinimizeButton.addEventListener("click", () => void appWindow.minimize());
     winMaximizeButton.addEventListener("click", () => void appWindow.toggleMaximize());
@@ -3475,6 +3488,7 @@ async function bringWindowToFront(): Promise<void> {
 }
 
 async function initialize(): Promise<void> {
+  if (hasTauriRuntime()) await collections.restorePins();
   bindEvents();
   registerFormatHandlers();
   // Agent 通过本地审阅接口写入修改轮次，这里轮询+聚焦刷新，保证用户看得见。
@@ -3511,12 +3525,22 @@ async function initialize(): Promise<void> {
   renderTree();
   await restoreWorkspaceState();
   renderTree();
+  setupMcp(() => roots.filter(root => root.kind === 'workspace').map(root => root.path),
+    path => saving || tabs.items.some(({node}) => node.dirty && samePath(node.path, path)) ||
+      !!pair?.some(({node}) => node.dirty && samePath(node.path, path)));
+  window.addEventListener('qe-mcp-restored', event => {
+    const path = (event as CustomEvent<string>).detail;
+    const node = tabs.items.find(tab => samePath(tab.node.path, path))?.node;
+    if (node && !node.dirty) void openNode(node, {reload:true});
+    renderTree();
+  });
   try {
     const launchPaths = await invoke<string[]>("take_launch_paths");
     if (launchPaths.length > 0) await openPaths(launchPaths);
   } catch {
     /* 启动参数读取失败不阻塞主流程 */
   }
+  await restoreMcp().catch(error => showToast(failureMessage(error), true));
   void listen<string[]>("open-paths", (event) => {
     if (event.payload.length > 0) void openPaths(event.payload);
     void bringWindowToFront();

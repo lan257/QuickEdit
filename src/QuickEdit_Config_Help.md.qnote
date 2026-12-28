@@ -2,11 +2,33 @@
   "version": 2,
   "target": {
     "name": "QuickEdit_Config_Help.md",
-    "size": 14646,
-    "modifiedTime": 1798339120293
+    "size": 15996,
+    "modifiedTime": 1798423281431
   },
-  "updatedAt": "2026-12-27T02:39:09.582Z",
+  "updatedAt": "2026-12-28T02:01:21.432Z",
   "annotations": [
+    {
+      "id": "4ee86894-2e09-4150-9df0-93a618e94e33",
+      "scope": "general",
+      "status": "resolved",
+      "tags": [
+        "3.3.6"
+      ],
+      "source": "agent",
+      "text": "[Agent: Codex, 2026-12-28] 同步 MCP 快照保存范围和置顶区高度操作。",
+      "createdAt": "2026-12-28T02:01:21.432Z",
+      "updatedAt": "2026-12-28T02:01:21.432Z"
+    },
+    {
+      "id": "a3f924ce-3ac0-43df-a832-a9f5cd2f08f2",
+      "scope": "general",
+      "status": "resolved",
+      "tags": [],
+      "source": "agent",
+      "text": "[Agent: Codex, 2026-12-27] 补充 MCP 设置开关、复制地址、重启复用与撤销说明。",
+      "createdAt": "2026-12-27T15:11:50.717Z",
+      "updatedAt": "2026-12-27T15:11:50.717Z"
+    },
     {
       "id": "7331dbbf-f18e-4e80-8cfd-df90f2aba766",
       "scope": "general",

@@ -3,7 +3,9 @@ import type { TreeNode, MenuItem } from "../core/types";
 import { showMenu } from "./context-menu";
 import { showToast } from "./toast";
 import { colors, colorMenuItem, type ColorKey } from "./color-palette";
-import { CollectionStore, pathKey, type Group, type Shortcut } from "./collection-store";
+import { CollectionStore, pathKey, type Group, type Shortcut, type PinState } from "./collection-store";
+import { invoke } from "@tauri-apps/api/core";
+import { applyPinHeight, bindPinResize } from "./pin-resize";
 import { bindReorder } from "./list-reorder";
 import { sortTreeNodes } from "./tree-sort";
 import "./collections.css";
@@ -30,13 +32,37 @@ function element<K extends keyof HTMLElementTagNameMap>(tag: K, className: strin
 
 export class SidebarCollections {
   private readonly root = document.getElementById("collections")!;
-  private readonly store = new CollectionStore();
+  private store = new CollectionStore();
+  private pending = Promise.resolve();
   // 展开状态只属于该组中的这一棵树，不能改变原目录的 expanded、计数或选中文档。
   private readonly branches = new Map<string, Branch>();
   private filter = "";
   private active: TreeNode | null = null;
 
-  constructor(private actions: Actions) {}
+  constructor(private actions: Actions) {
+    bindPinResize(this.root, height => this.store.setHeight(height));
+    applyPinHeight(this.root, this.store.height);
+  }
+
+  async restorePins(): Promise<void> {
+    try {
+      const saved = await invoke<PinState | null>('load_pins');
+      const persist = (state: PinState) => {
+        this.pending = this.pending.then(() => invoke<void>('save_pins', { state }))
+          .catch(error => showToast(`置顶保存失败：${failureMessage(error)}`, true));
+      };
+      this.store = new CollectionStore(saved, persist);
+      applyPinHeight(this.root, this.store.height);
+      if (!saved) persist(this.store.snapshot());
+    } catch (error) {
+      showToast(`置顶索引读取失败，本次仅使用浏览器存储：${failureMessage(error)}`, true);
+    }
+  }
+
+  async flushPins(): Promise<void> {
+    let current;
+    do { current = this.pending; await current; } while (current !== this.pending);
+  }
 
   get byColor(): boolean { return this.store.byColor; }
 

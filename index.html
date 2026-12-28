@@ -255,6 +255,7 @@
               <button id="themeSystemButton" class="theme-option" type="button">跟随系统</button>
             </div>
             <h3>工作区</h3>
+            <label class="check-field"><span class="check-field-text"><strong>启用 MCP 服务</strong><small id="mcpHint">仅限本机 · 按 F1 查看连接方法</small></span><input type="checkbox" id="mcpEnabled" /></label>
             <label class="check-field"><span class="check-field-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="8" y="2.8" width="8" height="3.4" rx="1" /><path d="M8 4.5H6.5A1.5 1.5 0 0 0 5 6v13.5A1.5 1.5 0 0 0 6.5 21h11a1.5 1.5 0 0 0 1.5-1.5V6a1.5 1.5 0 0 0-1.5-1.5H16" /><path d="M9 11h6M9 15h4" /></svg></span><span class="check-field-text"><strong>关闭前确认未保存的修改</strong></span><input id="confirmCloseInput" type="checkbox" /></label>
             <label class="check-field"><span class="check-field-text"><strong>启用本地批注</strong><small>文件级批注及其他格式的批注保存在旁边的 .qnote 文件中</small></span><input id="annotationEnabledInput" type="checkbox" /></label>
             <label class="check-field"><span class="check-field-text"><strong>Markdown 批注方式</strong><small>独立模式把批注和回复存入 .qnote，隐藏行内审阅。行内模式把标记和回复写入正文。切换时保留原有数据。</small></span><select id="markdownNotes"><option value="sidecar">独立文件 · .qnote</option><option value="inline">行内 · CriticMarkup</option></select></label>
