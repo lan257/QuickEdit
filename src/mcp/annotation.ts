@@ -35,6 +35,9 @@ function selection(args: Args, source: string) {
 
 function locate(entry: AnnotationEntry, source: string) {
   if (entry.scope === 'general') return { resolution: 'resolved' };
+  if ((entry.scope === 'page' || entry.scope === 'cell') && entry.locator) {
+    return { resolution: 'resolved', locator: entry.locator };
+  }
   if (entry.scope !== 'text-range' || !entry.anchor?.quote) return { resolution: 'orphaned' };
   const { resolution, range } = resolveEntry(source, entry);
   return { resolution, range };
@@ -48,7 +51,9 @@ async function load(ctx: Context) {
   const data = await invoke<Loaded>('load_annotations', { targetPath: ctx.path, guarded: true });
   if (!data.original || data.original.path !== data.path || data.document.version > 2) throw new Error('批注版本不兼容。');
   const annotationRevision = await revisionOf(JSON.stringify(data.original));
-  const document = normalizeDocument(data.document, ctx.text);
+  // Preserve unrelated entries and extension fields verbatim in current files.
+  const document = data.document.version === 2 && !data.document.annotations.some(e => e.scope === 'selection')
+    ? data.document : normalizeDocument(data.document, ctx.text);
   return { ...data, document, annotationRevision };
 }
 
@@ -94,7 +99,8 @@ export async function annotation(args: Args, ctx: Context) {
     const quoteOffset = Math.max(0, start - entry.text.length);
     const next = start + 4000;
     return { ...versions, annotationId: entry.id, source: entry.source ?? 'user', scope: entry.scope,
-      status: entry.status ?? 'open', ...position, text, quote: quote.slice(quoteOffset, quoteOffset + 4000 - text.length),
+      status: entry.status ?? 'open', ...position, text, replies: start === 0 ? entry.replies : undefined,
+      quote: quote.slice(quoteOffset, quoteOffset + 4000 - text.length),
       cursor: next < entry.text.length + quote.length ? String(next) : undefined };
   }
   if (args.revision !== ctx.revision || args.annotationRevision !== annotationRevision) throw new Error('正文或批注版本已变化，请重新读取。');

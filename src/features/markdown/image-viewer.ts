@@ -21,8 +21,7 @@ export function zoomImage(img: HTMLImageElement, signal: AbortSignal, onClose: (
   const [minus, plus, fit, original, copy, close] = dialog.querySelectorAll('button');
   copy.onclick = () => void copyPicture(img);
   const w = img.naturalWidth, h = img.naturalHeight;
-  label.textContent = `${img.alt || img.title || '图片'} · ${w} × ${h}`;
-  label.title = label.textContent;
+  label.textContent = `${img.alt || img.getAttribute('aria-description') || '图片'} · ${w} × ${h}`;
   const spacer = document.createElement('span');
   const rect = img.getBoundingClientRect();
   spacer.style.cssText = `display:inline-block;vertical-align:middle;width:${rect.width}px;height:${rect.height}px`;

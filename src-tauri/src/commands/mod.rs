@@ -5,4 +5,5 @@ pub mod files;
 pub mod review;
 pub mod search;
 pub mod terminal;
+pub mod updates;
 pub mod workspace;

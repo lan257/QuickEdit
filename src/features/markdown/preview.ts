@@ -22,7 +22,7 @@ markdownRenderer.core.ruler.push("preview", ({ tokens }) => {
       token.attrSet("data-source-line", token.map[0]);
       if (token.type === 'table_open') {
         token.attrSet('data-source-end', token.map[1]);
-        token.attrSet('title', '右键复制表格 · Excel 或 Markdown');
+        token.attrSet('aria-description', '右键复制表格 · Excel 或 Markdown');
       }
     }
     for (const child of token.children ?? []) {
@@ -125,7 +125,7 @@ export function renderMarkdown(root: HTMLElement, source: string, path: string, 
     bar.dataset.label = label;
     bar.setAttribute('role', 'group');
     bar.setAttribute('aria-label', label);
-    bar.title = '预览只搜索当前页。切换到编辑可搜索表格全文。';
+    bar.setAttribute('aria-description', '预览只搜索当前页。切换到编辑可搜索表格全文。');
     const go = (target: number) => {
       if (!Number.isInteger(target) || target === page || target < 0 || target >= count) {
         input.value = String(page + 1);
@@ -154,7 +154,7 @@ export function renderMarkdown(root: HTMLElement, source: string, path: string, 
     input.onkeydown = event => {
       if (event.key === 'Enter') { event.preventDefault(); go(input.valueAsNumber - 1); }
     };
-    input.title = `按 Enter 跳转，共 ${count} 页`;
+    input.setAttribute('aria-description', '按 Enter 跳转');
     bar.append(input);
     button('下一页', page + 1);
     table.before(bar);
@@ -164,7 +164,16 @@ export function renderMarkdown(root: HTMLElement, source: string, path: string, 
   previews.set(root, { controller, path, headings: indexHeadings(root), openLocal });
   root.querySelectorAll<HTMLAnchorElement>("a[data-md-href]").forEach((anchor) => {
     anchor.setAttribute("href", "#");
-    if (!anchor.title) anchor.title = markdownRenderer.normalizeLinkText(anchor.dataset.mdHref!);
+    // A browser also displays a link's title over its child image.
+    const image = anchor.querySelector('img');
+    const description = anchor.title || markdownRenderer.normalizeLinkText(anchor.dataset.mdHref!);
+    if (image || anchor.closest('table')) {
+      anchor.setAttribute('aria-description', image ? `${description} · 点击打开链接，Alt + 点击放大图片` : description);
+      if (image && !anchor.textContent?.trim() && !image.alt) {
+        anchor.setAttribute('aria-label', image.getAttribute('aria-description') || description);
+      }
+      anchor.removeAttribute('title');
+    } else if (!anchor.title) anchor.title = description;
   });
   root.addEventListener("click", (event) => {
     if (!(event.target instanceof Element)) return;

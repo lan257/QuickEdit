@@ -48,7 +48,7 @@ export function openHistory(doc: { path: string; text: string }): void {
       <div class="history-controls"><span id="historyStatus" role="status"></span>
         <button id="historyCompare" class="history-primary">对比所选版本</button>
       </div>
-      <p>点击「保存快照」才会将当前稿全文、路径、名称和时间以明文存入本机应用的 IndexedDB。不会上传或改写原文。每份最多 2 MiB、12 万行。清除应用数据会丢失快照。</p>
+      <p>保存快照会将当前稿全文、路径、名称和时间以明文写入本机共享快照库。QuickEdit 和本机 MCP 脚本都能读取。每份最多 2 MiB、12 万行。清除应用数据会丢失快照。</p>
     </section>
     <section id="historyQuestion" hidden role="group" aria-labelledby="historyPrompt">
       <strong id="historyPrompt"></strong><p>删除后无法恢复，当前稿和磁盘文件保持不变。</p>

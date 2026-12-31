@@ -17,7 +17,8 @@ import { createOutline } from './features/markdown/outline';
 import { pasteMarkdown, previewMenu, replaceSelection } from './features/markdown/clipboard';
 import "@xterm/xterm/css/xterm.css";
 import { invoke } from "@tauri-apps/api/core";
-import { setupMcp, mcpRunning, setMcp, restoreMcp } from './mcp/bridge';
+import { refreshLibrary } from './mcp/settings';
+import { migrateSnapshots } from './features/history/store';
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { listen } from "@tauri-apps/api/event";
 import { writeText } from "@tauri-apps/plugin-clipboard-manager";
@@ -34,6 +35,8 @@ import { setFindHighlights } from "./editor/find-highlight";
 import { collectTextMatches, MAX_FIND_MATCHES } from "./editor/find-matches";
 import {
   annotationDamaged,
+  annotationsChangedOnDisk,
+  updateAnnotationTarget,
   annotationDocument,
   annotationPath,
   annotationStale,
@@ -1918,10 +1921,29 @@ async function recoverNotes(): Promise<void> {
   }
 }
 
+async function refreshDiskChanges() {
+  const node = activeNode;
+  const ready = () => activeNode === node && !node?.dirty && !saving && !annotationLoading && !composer?.open;
+  if (!node || node.kind !== 'file' || !ready() || !hasTauriRuntime()) return;
+  try {
+    if (activeSession && !pair && !largeText) {
+      const meta = await invoke<FileMetadata>('get_file_metadata', { path: node.path });
+      if (!ready()) return;
+      if (meta.modifiedTime !== node.modifiedTime || meta.size !== node.size) {
+        await openNode(node, { reload: true });
+        return;
+      }
+    }
+    if (config.annotations.enabled && await annotationsChangedOnDisk() && ready()) {
+      notesReady = loadAnnotationsForNode(node);
+    }
+  } catch { /* A missing or invalid file is reported when explicitly opened or saved. */ }
+}
+
 function toggleNotes(): void {
   if (notesButton.disabled) return;
   const open = !workareaElement.classList.contains("notes-open");
-  if (open) renderAnnotationUi();
+  if (open) { renderAnnotationUi(); void refreshDiskChanges(); }
   workareaElement.classList.toggle("notes-open", open);
   notesPanelElement.classList.toggle("hidden", !open);
 }
@@ -2451,6 +2473,7 @@ async function saveDocument(): Promise<void> {
       if (metadata) {
         activeNode.size = metadata.size;
         activeNode.modifiedTime = metadata.modifiedTime;
+        updateAnnotationTarget(metadata.size, metadata.modifiedTime);
         activeNode.dirty = activeDocumentHandler()?.isDirty?.() ?? false;
         updateHeader();
         renderTree();
@@ -2482,6 +2505,7 @@ async function saveDocument(): Promise<void> {
     node.size = metadata.size;
     node.modifiedTime = metadata.modifiedTime;
     node.content = editor.getText();
+    updateAnnotationTarget(metadata.size, metadata.modifiedTime);
     node.dirty = editor.toFileText() !== content;
     activeSession = { ...session, size: metadata.size, modifiedTime: metadata.modifiedTime };
     editor.setLastSavedText(content);
@@ -2526,48 +2550,8 @@ function closeNamePrompt(): void {
   nameOverlayElement.classList.add("hidden");
 }
 
-const mcpEnabled = byId('mcpEnabled') as HTMLInputElement;
-const mcpBackground = byId('mcpBackground') as HTMLInputElement;
-type BackgroundStatus = { available: boolean; enabled: boolean };
-let background: BackgroundStatus = { available: false, enabled: false };
-let changingMcp = false;
-
-function syncBackgroundControls(): void {
-  byId('backgroundOptions').classList.toggle('hidden', !background.available);
-  byId('backgroundWarning').classList.toggle('hidden', !background.enabled || mcpRunning());
-  byId('backgroundExitRow').classList.toggle('hidden', !background.enabled || !mcpRunning());
-  mcpBackground.disabled = !mcpEnabled.checked;
-  if (!mcpEnabled.checked) mcpBackground.checked = false;
-  winCloseButton.title = background.enabled && mcpRunning() ? '关闭窗口，MCP 继续在后台运行' : '关闭';
-}
-mcpEnabled.addEventListener('change', syncBackgroundControls);
-
-async function saveMcpOptions(): Promise<void> {
-  const enabled = mcpEnabled.checked;
-  const resident = enabled && background.available && mcpBackground.checked;
-  changingMcp = true;
-  try {
-    // Revoke the address before waiting for Windows task cleanup.
-    await setMcp(enabled);
-    if (resident !== background.enabled) {
-      await invoke('background_set', { enabled: resident });
-      background.enabled = resident;
-    }
-  } catch (error) {
-    if (background.available) background = await invoke<BackgroundStatus>('background_status').catch(() => background);
-    mcpEnabled.checked = mcpRunning();
-    mcpBackground.checked = background.enabled;
-    throw new Error(`MCP ${mcpRunning() ? '已启用' : '未运行'}，${failureMessage(error)}`);
-  } finally {
-    changingMcp = false;
-    syncBackgroundControls();
-  }
-}
-
 function openSettings(): void {
-  mcpEnabled.checked = mcpRunning();
-  mcpBackground.checked = background.enabled;
-  syncBackgroundControls();
+  void refreshLibrary();
   textExtensionsInput.value = config.handlers.text.extensions.join(", ");
   maxTextSizeInput.value = String(Math.max(1, config.editor.maxTextFileSizeMb));
   confirmCloseInput.checked = config.editor.confirmBeforeCloseUnsaved;
@@ -2583,8 +2567,6 @@ function openSettings(): void {
 }
 
 function restoreSettingsDefaults(): void {
-  mcpEnabled.checked = false;
-  syncBackgroundControls();
   textExtensionsInput.value = fallbackConfig.handlers.text.extensions.join(", ");
   maxTextSizeInput.value = String(fallbackConfig.editor.maxTextFileSizeMb);
   confirmCloseInput.checked = fallbackConfig.editor.confirmBeforeCloseUnsaved;
@@ -2725,7 +2707,6 @@ async function saveSettings(): Promise<void> {
       updateAnnotationBubble();
       refreshFindForDocumentChange();
     }
-    await saveMcpOptions();
     terminalFeature.setProfiles(entries(config.runners));
     closeSettings();
     updateHeader();
@@ -3308,18 +3289,14 @@ function bindEvents(): void {
   if (hasTauriRuntime()) {
     const appWindow = getCurrentWindow();
     let closing = false;
-    const closeEditor = async (exit: boolean) => {
-      if (closing || saving || changingMcp || settingsSaveButton.disabled) return;
+    const closeEditor = async () => {
+      if (closing || saving || settingsSaveButton.disabled) return;
       closing = true;
       try {
-        const hide = !exit && background.enabled && mcpRunning();
         const dirty = tabs.items.filter(tab => tab.node.dirty).length;
-        if (dirty && config.editor.confirmBeforeCloseUnsaved && !window.confirm(hide
-          ? `有 ${dirty} 个文件未保存。保留编辑内容并转到后台？请在关机前返回保存。`
-          : `有 ${dirty} 个文件未保存，放弃修改并退出？`)) return;
+        if (dirty && config.editor.confirmBeforeCloseUnsaved && !window.confirm(`有 ${dirty} 个文件未保存，放弃修改并退出？`)) return;
         await collections.flushPins();
-        if (hide) await appWindow.hide();
-        else await appWindow.destroy();
+        await appWindow.destroy();
       } catch (error) {
         showToast(failureMessage(error), true);
       } finally {
@@ -3328,9 +3305,8 @@ function bindEvents(): void {
     };
     void appWindow.onCloseRequested(event => {
       event.preventDefault();
-      return closeEditor(false);
+      return closeEditor();
     });
-    byId('backgroundExit').addEventListener('click', () => void closeEditor(true));
     winMinimizeButton.addEventListener("click", () => void appWindow.minimize());
     winMaximizeButton.addEventListener("click", () => void appWindow.toggleMaximize());
     winCloseButton.addEventListener("click", () => void appWindow.close());
@@ -3604,6 +3580,7 @@ async function initialize(): Promise<void> {
   void reviewPanel.refresh();
   window.setInterval(() => void reviewPanel.refresh(), 20000);
   window.addEventListener("focus", () => void reviewPanel.refresh());
+  window.addEventListener('focus', () => void refreshDiskChanges());
   onAnnotationsChanged(() => {
     renderAnnotationUi();
     activeDocumentHandler()?.refreshMarkers?.();
@@ -3634,29 +3611,13 @@ async function initialize(): Promise<void> {
   renderTree();
   await restoreWorkspaceState();
   renderTree();
-  setupMcp(() => roots.filter(root => root.kind === 'workspace').map(root => root.path),
-    path => saving || tabs.items.some(({node}) => node.dirty && samePath(node.path, path)) ||
-      !!pair?.some(({node}) => node.dirty && samePath(node.path, path)));
-  window.addEventListener('qe-mcp-restored', event => {
-    const path = (event as CustomEvent<string>).detail;
-    const node = tabs.items.find(tab => samePath(tab.node.path, path))?.node;
-    if (node && !node.dirty) void openNode(node, {reload:true});
-    renderTree();
-  });
+  try { localStorage.removeItem('quickedit.mcp.connection'); } catch { /* Storage unavailable. */ }
+  void migrateSnapshots().catch(error => showToast(`快照迁移失败，${failureMessage(error)}`, true));
   try {
     const launchPaths = await invoke<string[]>("take_launch_paths");
     if (launchPaths.length > 0) await openPaths(launchPaths);
   } catch {
     /* 启动参数读取失败不阻塞主流程 */
-  }
-  await restoreMcp().catch(error => showToast(failureMessage(error), true));
-  try {
-    background = await invoke<BackgroundStatus>('background_status');
-    mcpEnabled.checked = mcpRunning();
-    mcpBackground.checked = background.enabled;
-    syncBackgroundControls();
-  } catch (error) {
-    showToast(`无法读取后台运行设置：${failureMessage(error)}`, true);
   }
   void listen<string[]>("open-paths", (event) => {
     if (event.payload.length > 0) void openPaths(event.payload);

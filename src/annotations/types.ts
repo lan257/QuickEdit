@@ -58,6 +58,7 @@ export interface AnnotationDocument {
 
 export interface AnnotationState {
   path: string;
+  original?: { path: string; raw: string | null };
   exists: boolean;
   stale?: boolean;
   document: AnnotationDocument;

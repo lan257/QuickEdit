@@ -12,6 +12,14 @@ test('图像支持多种尺寸、空格及括号，HTML 仅提取白名单字段
   }
   assert.doesNotMatch(md.render('`![[a.png]]` <img src="javascript:alert(1)">'),/<img/);
 });
+test('图片说明保留给辅助技术，预览不弹出原生标题',()=>{
+  for (const src of ['![图](a.png "说明")', '![图](a b.png "说明" =120x80)', '<img src="a.png" alt="图" title="说明">', '[![图](a.png "说明")](https://example.org)']) {
+    const image = md.render(src).match(/<img\b[^>]*>/)[0];
+    assert.match(image, /alt="图"/);
+    assert.match(image, /aria-description="说明"/);
+    assert.doesNotMatch(image, /\stitle=/);
+  }
+});
 test('本地图片同盘相对引用及跨盘路径可还原中文、百分号与全角空格',()=>{
   const doc='C:\\资料\\章一\\a.md';
   for (const file of ['C:\\资料\\图 片\\旧　图#(50%).png','D:\\目录\\图片.jpg']){

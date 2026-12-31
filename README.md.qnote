@@ -2,11 +2,23 @@
   "version": 2,
   "target": {
     "name": "README.md",
-    "size": 23454,
-    "modifiedTime": 1798425407433
+    "size": 24513,
+    "modifiedTime": 1798722381095
   },
-  "updatedAt": "2026-12-28T02:36:47.434Z",
+  "updatedAt": "2026-12-31T13:06:39.776Z",
   "annotations": [
+    {
+      "id": "6e9c066b-13c1-4421-9876-3d7c854f8578",
+      "scope": "general",
+      "source": "agent",
+      "text": "[Agent: Codex, 2026-12-31] 同步设置中生成 stdio 脚本的流程、批注与快照共享范围、旧快照导入和恢复保护说明。",
+      "status": "resolved",
+      "tags": [
+        "3.5.0"
+      ],
+      "createdAt": "2026-12-31T13:06:39.776Z",
+      "updatedAt": "2026-12-31T13:06:39.776Z"
+    },
     {
       "id": "afae8317-49ff-4d18-8a0c-5e23baf585b5",
       "scope": "general",

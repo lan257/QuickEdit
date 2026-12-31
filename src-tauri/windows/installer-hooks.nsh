@@ -1,4 +1,8 @@
 !macro NSIS_HOOK_POSTINSTALL
+  ; Only remove a legacy task if it points to this installation.
+  ${If} ${FileExists} "$LOCALAPPDATA\com.quickedit.desktop\mcp-resident.enabled"
+    !insertmacro QE_CLEANUP_LEGACY_MCP
+  ${EndIf}
   WriteRegStr HKCU "Software\Classes\*\shell\QuickEdit" "MUIVerb" "Open with QuickEdit"
   WriteRegStr HKCU "Software\Classes\*\shell\QuickEdit" "Icon" "$INSTDIR\${MAINBINARYNAME}.exe"
   WriteRegStr HKCU "Software\Classes\*\shell\QuickEdit\command" "" '"$INSTDIR\${MAINBINARYNAME}.exe" "%1"'
@@ -21,9 +25,7 @@
   !endif
 !macroend
 
-!macro NSIS_HOOK_POSTUNINSTALL
-  ${If} $UpdateMode <> 1
-    Delete "$LOCALAPPDATA\com.quickedit.desktop\mcp-resident.enabled"
+!macro QE_CLEANUP_LEGACY_MCP
     ; Pass the installation path as data, never as PowerShell source.
     System::Call 'kernel32::SetEnvironmentVariableW(w "QE_UNINSTALL_IMAGE", w "$INSTDIR\${MAINBINARYNAME}.exe") i.r0'
     ${If} $0 <> 0
@@ -31,8 +33,15 @@
       Pop $0
       ${If} $0 != 0
         DetailPrint "QuickEdit MCP task cleanup failed. Check Windows Task Scheduler."
+      ${Else}
+        Delete "$LOCALAPPDATA\com.quickedit.desktop\mcp-resident.enabled"
       ${EndIf}
     ${EndIf}
+!macroend
+
+!macro NSIS_HOOK_POSTUNINSTALL
+  ${If} $UpdateMode <> 1
+    !insertmacro QE_CLEANUP_LEGACY_MCP
   ${EndIf}
   Delete "$SMPROGRAMS\QuickEdit 新手教程.lnk"
   DeleteRegKey HKCU "Software\Classes\*\shell\QuickEdit"

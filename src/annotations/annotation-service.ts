@@ -57,8 +57,10 @@ function notify(): void {
 }
 
 let revision = 0;
+let original: AnnotationState['original'];
 export function resetAnnotations(): void {
   revision++;
+  original = undefined;
   service.document = null;
   service.path = "";
   service.stale = false;
@@ -125,8 +127,9 @@ export async function loadAnnotations(targetPath: string, source: string): Promi
   resetAnnotations();
   const ticket = revision;
   try {
-    const state = await invoke<AnnotationState>("load_annotations", { targetPath });
+    const state = await invoke<AnnotationState>("load_annotations", { targetPath, guarded: true });
     if (ticket !== revision) return;
+    original = state.original;
     const raw = state.document;
     service.migratedFromV1 = isLegacyDocument(raw);
     service.document = normalizeDocument(raw, source);
@@ -149,6 +152,7 @@ export async function recoverAnnotations(targetPath: string): Promise<void> {
   const ticket = revision;
   const state = await invoke<AnnotationState>("recover_annotations", { targetPath });
   if (ticket !== revision) return;
+  original = state.original;
   service.document = normalizeDocument(state.document, "");
   service.path = state.path;
   service.savedSnapshot = JSON.stringify(service.document);
@@ -170,8 +174,10 @@ export async function persistAnnotations(): Promise<boolean> {
     const state = await invoke<AnnotationState>("save_annotations", {
       targetPath: activeSourcePath,
       document: service.document,
+      expected: original,
     });
     if (ticket !== revision) return false;
+    original = state.original;
     // 保留解析缓存指向的条目对象，保证后续编辑和状态切换立即可见。
     service.document.target = state.document.target;
     service.document.updatedAt = state.document.updatedAt;
@@ -191,6 +197,21 @@ let activeSourcePath = "";
 
 export function setActiveSourcePath(path: string): void {
   activeSourcePath = path;
+}
+
+export function updateAnnotationTarget(size: number, modifiedTime: number): void {
+  if (!service.document) return;
+  const target = { ...service.document.target, size, modifiedTime };
+  service.document.target = target;
+  const saved = JSON.parse(service.savedSnapshot) as AnnotationDocument;
+  service.savedSnapshot = JSON.stringify({ ...saved, target });
+}
+
+export async function annotationsChangedOnDisk(): Promise<boolean> {
+  if (!original || hasUnsavedSchemaChanges()) return false;
+  const before = original;
+  const state = await invoke<AnnotationState>('load_annotations', { targetPath: activeSourcePath, guarded: true });
+  return original === before && !hasUnsavedSchemaChanges() && before.raw !== state.original?.raw;
 }
 
 export async function createAnnotation(input: CreateAnnotationInput): Promise<AnnotationEntry> {

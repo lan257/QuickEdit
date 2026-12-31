@@ -1,9 +1,12 @@
 import "./settings.css";
+import { version } from "../../package.json";
+import { setupUpdates } from "./updates";
 
 const dialog = document.getElementById("settingsOverlay")!;
 const body = dialog.querySelector<HTMLElement>(".settings-body")!;
 const tabs = Array.from(dialog.querySelectorAll<HTMLButtonElement>('[role="tab"]'));
 const themes = dialog.querySelectorAll<HTMLButtonElement>(".theme-option");
+setupUpdates(dialog, version);
 
 function activate(tab: HTMLButtonElement): void {
   for (const button of tabs) {

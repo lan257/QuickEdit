@@ -194,7 +194,9 @@ export function createImageHandler(): DocumentHandler {
       fitted = true;
       applyTransform();
       imageElement.src = objectUrl;
-      imageFileLabelElement.textContent = `${node.name} · ${formatBytes(node.size)} · 滚轮缩放 / 拖拽平移 / 双击适应`;
+      imageElement.alt = node.name;
+      imageElement.setAttribute('aria-description', '滚轮缩放，拖拽平移，双击切换适应窗口和原始尺寸');
+      imageFileLabelElement.textContent = `${node.name} · ${formatBytes(node.size)}`;
       imageSystemOpenButton.onclick = async () => {
         const { openPath } = await import("@tauri-apps/plugin-opener");
         await openPath(node.path);

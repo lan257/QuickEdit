@@ -9,7 +9,7 @@ use crate::models::file::{metadata_for_path, path_from_string, validate_child_na
 use crate::services::annotation_store::{
     annotation_path, annotation_target, annotation_target_is_stale, refresh_annotation_document,
 };
-use crate::services::storage::write_json;
+use crate::services::storage::atomic_write;
 
 static NOTE_WRITES: Mutex<()> = Mutex::new(());
 
@@ -75,6 +75,21 @@ fn verify_original(target: &Path, path: &Path, expected: &NoteVersion) -> Comman
     Ok(())
 }
 
+fn store(path: PathBuf, document: AnnotationDocument) -> CommandResult<LoadedAnnotations> {
+    let raw = serde_json::to_string_pretty(&document)
+        .map_err(|e| command_error("QNOTE_INVALID", e.to_string()))?;
+    atomic_write(&path, raw.as_bytes())?;
+    Ok(LoadedAnnotations {
+        state: AnnotationState {
+            path: path.to_string_lossy().into_owned(),
+            exists: true,
+            stale: false,
+            document,
+        },
+        original: Some(NoteVersion { path, raw: Some(raw) }),
+    })
+}
+
 #[tauri::command]
 pub fn load_annotations(
     app: AppHandle,
@@ -121,7 +136,7 @@ pub fn load_annotations(
 }
 
 #[tauri::command]
-pub fn recover_annotations(app: AppHandle, target_path: String) -> CommandResult<AnnotationState> {
+pub fn recover_annotations(app: AppHandle, target_path: String) -> CommandResult<LoadedAnnotations> {
     let _lock = NOTE_WRITES.lock().unwrap_or_else(|e| e.into_inner());
     let target = path_from_string(&target_path)?;
     let metadata = metadata_for_path(&target)?;
@@ -129,7 +144,12 @@ pub fn recover_annotations(app: AppHandle, target_path: String) -> CommandResult
         return Err(command_error("NOT_FILE", "目录不能关联批注。"));
     }
     let note_path = annotation_path(&app, &target)?;
+    check_sidecar(&target, &note_path)?;
+    let _write = crate::shared::lock(&note_path).map_err(|e| command_error("QNOTE_BUSY", e))?;
     if note_path.exists() {
+        if serde_json::from_str::<AnnotationDocument>(&read_note(&note_path)?.unwrap_or_default()).is_ok() {
+            return Err(command_error("QNOTE_CONFLICT", "批注已恢复，请重新加载。"));
+        }
         let stamp = now_iso8601().replace([':', 'T', 'Z'], "-");
         let backup_path = PathBuf::from(format!("{}.invalid-{}.bak", note_path.display(), stamp));
         fs::rename(&note_path, &backup_path)
@@ -137,13 +157,7 @@ pub fn recover_annotations(app: AppHandle, target_path: String) -> CommandResult
     }
     let mut document = AnnotationDocument::default();
     refresh_annotation_document(&mut document, &metadata);
-    write_json(&note_path, &document)?;
-    Ok(AnnotationState {
-        path: note_path.to_string_lossy().into_owned(),
-        exists: true,
-        stale: false,
-        document,
-    })
+    store(note_path, document)
 }
 
 #[tauri::command]
@@ -151,29 +165,23 @@ pub fn save_annotations(
     app: AppHandle,
     target_path: String,
     mut document: AnnotationDocument,
-    expected: Option<NoteVersion>,
-) -> CommandResult<AnnotationState> {
+    expected: NoteVersion,
+) -> CommandResult<LoadedAnnotations> {
     let _lock = NOTE_WRITES.lock().unwrap_or_else(|e| e.into_inner());
     let target = path_from_string(&target_path)?;
+    let note_path = annotation_path(&app, &target)?;
+    check_sidecar(&target, &note_path)?;
+    let _write = crate::shared::lock(&note_path).map_err(|e| command_error("QNOTE_BUSY", e))?;
     let metadata = metadata_for_path(&target)?;
     if metadata.is_directory {
         return Err(command_error("NOT_FILE", "目录不能关联批注。"));
     }
-    let note_path = annotation_path(&app, &target)?;
-    if let Some(expected) = &expected {
-        verify_original(&target, &note_path, expected)?;
-        if annotation_target_is_stale(&document.target, &metadata) {
-            return Err(command_error("QNOTE_CONFLICT", "文档已变化，请重新读取。"));
-        }
+    verify_original(&target, &note_path, &expected)?;
+    if annotation_target_is_stale(&document.target, &metadata) {
+        return Err(command_error("QNOTE_CONFLICT", "文档已变化，请重新读取。"));
     }
     refresh_annotation_document(&mut document, &metadata);
-    write_json(&note_path, &document)?;
-    Ok(AnnotationState {
-        path: note_path.to_string_lossy().into_owned(),
-        exists: true,
-        stale: false,
-        document,
-    })
+    store(note_path, document)
 }
 
 #[cfg(test)]

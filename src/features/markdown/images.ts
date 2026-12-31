@@ -77,7 +77,7 @@ export function hydrateImages(root: HTMLElement, documentPath: string, signal: A
     button.type = 'button';
     button.className = 'md-image-action';
     button.setAttribute('aria-label', message);
-    button.title = img.dataset.mdSrc!;
+    button.setAttribute('aria-description', img.dataset.mdSrc!);
     button.onclick = () => {
       button.disabled = true;
       button.setAttribute('aria-label', '正在加载图片…');
@@ -144,8 +144,8 @@ export function hydrateImages(root: HTMLElement, documentPath: string, signal: A
       if (!linked) {
         img.tabIndex = 0;
         img.setAttribute('role', 'button');
-        img.setAttribute('aria-label', `放大图片 · ${img.alt || img.title || '预览'}`);
-      } else if (!img.title) img.title = '点击打开链接，Alt + 点击放大图片';
+        img.setAttribute('aria-label', `放大图片 · ${img.alt || img.getAttribute('aria-description') || '预览'}`);
+      }
       if (focused) (linked ?? img).focus({ preventScroll: true });
       if (!remote && button) observer?.observe(img);
     }, { signal });

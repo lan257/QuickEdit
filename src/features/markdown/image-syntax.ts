@@ -113,6 +113,8 @@ export function installImageSyntax(md: MarkdownIt): void {
       if (token.type !== 'image' || !token.attrs) continue;
       const index = token.attrIndex('src');
       if (index >= 0) token.attrs[index][0] = 'data-md-src';
+      const title = token.attrIndex('title');
+      if (title >= 0) token.attrs[title][0] = 'aria-description';
       const last = token.children?.[token.children.length - 1];
       if (last?.type !== 'text' || token.attrIndex('width') >= 0) continue;
       const suffix = /\|(\d{1,5}%?)(?:x(\d{1,5}))?$/i.exec(last.content);

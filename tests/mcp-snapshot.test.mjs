@@ -6,34 +6,20 @@ const ctx = { path: 'D:\\test\\稿.md', revision: 'rev', text: '当前稿', asyn
 
 // No modal or browser document is needed to restore a snapshot.
 function fixture(t) {
-  const entries = new Map(), texts = new Map(), writes = [];
-  function request(result) {
-    const handle = { result };
-    queueMicrotask(() => handle.onsuccess());
-    return handle;
-  }
-  function transaction() {
-    const tx = {
-      abort() { clearImmediate(done); tx.onabort(); },
-      objectStore(name) {
-        const store = name === 'entries' ? entries : texts;
-        return {
-          index: () => ({ getAll: path => request([...entries.values()].filter(entry => entry.path === path)) }),
-          get: key => request(store.get(JSON.stringify(key))),
-          add(value, key = [value.path, value.id]) { store.set(JSON.stringify(key), value); },
-        };
-      },
-    };
-    const done = setImmediate(() => tx.oncomplete());
-    return tx;
-  }
+  const files = new Map(), writes = [];
+  const entries = () => [...files.values()].flatMap(raw => JSON.parse(raw).entries);
   const environment = {
-    indexedDB: { open: () => request({ transaction, close() {} }) },
     window: { dispatchEvent() {}, __TAURI_INTERNALS__: {
       async invoke(command, args) {
+        if (command === 'history_read') return files.get(args.key) ?? null;
+        if (command === 'history_write') {
+          if ((files.get(args.key) ?? null) !== args.expected) return false;
+          files.set(args.key, args.raw);
+          return true;
+        }
         if (command === 'read_text_file') return { content: ctx.text, encoding: 'utf8', size: 9, modifiedTime: 123 };
         assert.equal(command, 'save_text_file');
-        assert.equal([...texts.values()].at(-1), ctx.text);
+        assert.equal(entries()[0].text, ctx.text);
         writes.push(args);
       },
     } },
@@ -84,7 +70,7 @@ test('不同目录的同名文件独立保存和读取', async t => {
   }
 });
 
-for (const mode of ['内容相同', '直接恢复', '超额', '全局关闭']) {
+for (const mode of ['内容相同', '直接恢复', '超额', '备份期间正文变化']) {
   test(`MCP 恢复快照 · ${mode}`, async t => {
     const { entries, writes } = fixture(t);
     const { snapshotId } = await snapshot({ action: 'create' }, { ...ctx, text: mode === '内容相同' ? ctx.text : '旧稿' });
@@ -92,15 +78,15 @@ for (const mode of ['内容相同', '直接恢复', '超额', '全局关闭']) {
     if (mode === '超额') {
       for (let i = 0; i < 19; i++) await snapshot({ action: 'create' }, ctx);
       await assert.rejects(snapshot(args, ctx), /20 份/);
-    } else if (mode === '全局关闭') {
+    } else if (mode === '备份期间正文变化') {
       let checks = 0;
-      await assert.rejects(snapshot(args, { ...ctx, async check() { if (++checks > 1) throw Error('撤销'); } }), /撤销/);
+      await assert.rejects(snapshot(args, { ...ctx, async check() { if (++checks > 1) throw Error('正文变化'); } }), /正文变化/);
     } else {
       const result = await snapshot(args, ctx);
       assert.equal(result.status, mode === '直接恢复' ? 'restored' : 'unchanged');
     }
     if (mode === '直接恢复') {
-      assert.equal(entries.size, 2);
+      assert.equal(entries().length, 2);
       assert.deepEqual(writes, [{ path: ctx.path, content: '旧稿', encoding: 'utf8', expectedSize: 9, expectedModifiedTime: 123 }]);
     } else assert.equal(writes.length, 0);
   });

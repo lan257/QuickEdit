@@ -85,6 +85,5 @@ export async function snapshot(args: Args, ctx: Context) {
     path, content: saved, encoding: disk.encoding,
     expectedSize: disk.size, expectedModifiedTime: disk.modifiedTime,
   });
-  window.dispatchEvent(new CustomEvent('qe-mcp-restored', { detail: path }));
   return { status: 'restored', snapshotId: id, backupSnapshotId: backup.id };
 }

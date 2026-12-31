@@ -6,7 +6,6 @@ import { PreviewFind } from "../editor/find-preview";
 import { markdownRenderer } from "../features/markdown/preview";
 import { $, helpCloseButton, helpContentElement as article, helpOverlayElement as overlay, logoButton } from "./elements";
 import "./help.css";
-import { copyMcpAddress } from '../mcp/bridge';
 
 const search = $<HTMLInputElement>("#helpSearch");
 const prev = $<HTMLButtonElement>("#helpPrev");
@@ -76,19 +75,6 @@ function prepareHelp(): void {
   article.before(nav);
 
   const sections = Array.from(article.querySelectorAll("h2"));
-  const mcp = sections.find(h => h.textContent === '连接 MCP');
-  if (mcp) {
-    const copy = document.createElement('button');
-    copy.type = 'button';
-    copy.className = 'btn primary';
-    copy.textContent = '复制本机 MCP 地址';
-    copy.onclick = async () => {
-      try { await copyMcpAddress(); copy.textContent = '已复制，请粘贴到可信客户端'; }
-      catch (error) { copy.textContent = failureMessage(error); }
-      window.setTimeout(() => { copy.textContent = '复制本机 MCP 地址'; }, 3000);
-    };
-    mcp.after(copy);
-  }
   const buttons = sections.map((heading, index) => {
     heading.id = `help-section-${index}`;
     const button = document.createElement("button");

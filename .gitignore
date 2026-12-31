@@ -13,6 +13,7 @@ dist-ssr
 *.local
 # Rust build output
 src-tauri/target/
+src-tauri/generated/
 
 # Session scratch and generated installers
 .dsh/

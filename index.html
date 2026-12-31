@@ -6,7 +6,7 @@
     <meta name="theme-color" content="#eef1f6" />
     <title>QuickEdit</title>
     <link rel="stylesheet" href="/src/styles.css" />
-    <script type="module" src="/src/entry.ts" defer></script>
+    <script type="module" src="/src/main.ts" defer></script>
   </head>
   <body>
     <div class="shell">
@@ -254,17 +254,25 @@
               <button id="themeNightButton" class="theme-option" type="button">深色护眼</button>
               <button id="themeSystemButton" class="theme-option" type="button">跟随系统</button>
             </div>
-            <h3>工作区</h3>
-            <label class="check-field"><span class="check-field-text"><strong>启用 MCP 服务</strong><small id="mcpHint">本机全局生效，持有地址即可跨目录操作快照和批注 · F1 查看连接方法</small></span><input type="checkbox" id="mcpEnabled" /></label>
-            <div id="backgroundOptions" class="hidden">
-              <p id="backgroundWarning" class="hidden" role="status">后台启动设置仍在，MCP 当前未运行。保持两个开关关闭并保存可停用后台启动。</p>
-              <label class="check-field"><span class="check-field-text"><strong>开机自启动并后台常驻</strong><small>启用 MCP 后可选。Windows 登录前即可连接，关窗后继续运行。重新打开 QuickEdit 可返回编辑器。</small></span><input type="checkbox" id="mcpBackground" /></label>
-              <div class="check-field hidden" id="backgroundExitRow"><span class="check-field-text"><strong>退出 QuickEdit 并停止本次服务</strong><small>保留已保存的设置和连接地址，下次开机自动恢复。</small></span><button id="backgroundExit" class="btn" type="button">完全退出</button></div>
+            <h3>MCP 脚本工具库</h3>
+            <div class="check-field">
+              <span class="check-field-text"><strong>批注与快照</strong><small>由 MCP 客户端按需启动，关闭 QuickEdit 后仍可使用。需要 Node.js 22 或更高版本。</small></span>
+              <button type="button" class="btn primary" id="mcpCreate">创建工具库</button>
+              <button type="button" class="btn" id="mcpCopy" disabled>复制配置</button>
             </div>
+            <small id="mcpStatus" role="status" style="overflow-wrap:anywhere"></small>
+            <h3>工作区</h3>
             <label class="check-field"><span class="check-field-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="8" y="2.8" width="8" height="3.4" rx="1" /><path d="M8 4.5H6.5A1.5 1.5 0 0 0 5 6v13.5A1.5 1.5 0 0 0 6.5 21h11a1.5 1.5 0 0 0 1.5-1.5V6a1.5 1.5 0 0 0-1.5-1.5H16" /><path d="M9 11h6M9 15h4" /></svg></span><span class="check-field-text"><strong>关闭前确认未保存的修改</strong></span><input id="confirmCloseInput" type="checkbox" /></label>
             <label class="check-field"><span class="check-field-text"><strong>启用本地批注</strong><small>文件级批注及其他格式的批注保存在旁边的 .qnote 文件中</small></span><input id="annotationEnabledInput" type="checkbox" /></label>
             <label class="check-field"><span class="check-field-text"><strong>Markdown 批注方式</strong><small>独立模式把批注和回复存入 .qnote，隐藏行内审阅。行内模式把标记和回复写入正文。切换时保留原有数据。</small></span><select id="markdownNotes"><option value="sidecar">独立文件 · .qnote</option><option value="inline">行内 · CriticMarkup</option></select></label>
             <label class="check-field"><span class="check-field-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3.5 12a8.5 8.5 0 1 0 2.5-6L3.5 8.5" /><path d="M3.5 3.5v5h5" /><path d="M12 8v4.2l2.8 1.8" /></svg></span><span class="check-field-text"><strong>启动时恢复上次工作区</strong></span><input id="restoreSessionInput" type="checkbox" /></label>
+            <h3>应用更新</h3>
+            <div class="check-field">
+              <span class="check-field-text"><strong id="quickEditVersion"></strong><small id="quickEditSite"></small></span>
+              <button type="button" class="btn" id="checkUpdate">检查更新</button>
+              <button type="button" class="btn" id="openQuickEditSite">访问官网</button>
+            </div>
+            <small id="updateStatus" role="status"></small>
           </section>
           <section id="textSettings" role="tabpanel" aria-labelledby="textTab" hidden>
             <label class="setting-field">

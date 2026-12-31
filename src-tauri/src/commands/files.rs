@@ -173,6 +173,7 @@ pub fn save_text_file(
     expected_modified_time: u64,
 ) -> CommandResult<FileMetadata> {
     let file_path = path_from_string(&path)?;
+    let _write = crate::shared::lock(&file_path).map_err(|e| command_error("FILE_BUSY", e))?;
     let metadata =
         fs::metadata(&file_path).map_err(|error| io_error("STAT_FAILED", &file_path, error))?;
     if metadata.is_dir() {

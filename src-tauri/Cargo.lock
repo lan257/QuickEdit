@@ -2927,12 +2927,9 @@ dependencies = [
 
 [[package]]
 name = "quickedit"
-version = "3.3.7"
+version = "3.5.0"
 dependencies = [
  "base64 0.22.1",
- "dunce",
- "getrandom 0.3.4",
- "httparse",
  "portable-pty",
  "serde",
  "serde_json",

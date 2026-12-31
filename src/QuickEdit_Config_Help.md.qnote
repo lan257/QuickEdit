@@ -2,11 +2,23 @@
   "version": 2,
   "target": {
     "name": "QuickEdit_Config_Help.md",
-    "size": 16588,
-    "modifiedTime": 1798427425789
+    "size": 16655,
+    "modifiedTime": 1798722381132
   },
-  "updatedAt": "2026-12-28T03:10:35.586Z",
+  "updatedAt": "2026-12-31T13:06:39.788Z",
   "annotations": [
+    {
+      "id": "a751f786-9d47-408d-95b1-43af6b9099f2",
+      "scope": "general",
+      "source": "agent",
+      "text": "[Agent: Codex, 2026-12-31] 同步设置中生成 stdio 脚本的流程、批注与快照共享范围、旧快照导入和恢复保护说明。",
+      "status": "resolved",
+      "tags": [
+        "3.5.0"
+      ],
+      "createdAt": "2026-12-31T13:06:39.788Z",
+      "updatedAt": "2026-12-31T13:06:39.788Z"
+    },
     {
       "id": "1a0895e7-1ca3-4c23-b813-c2a45cccfb05",
       "scope": "general",
